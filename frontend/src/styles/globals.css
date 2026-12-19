@@ -1,0 +1,320 @@
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--soil-0);
+  color: var(--bone);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  background: var(--bg-canvas);
+  color: var(--fg-primary);
+  line-height: 1.6;
+  overflow-x: clip;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--fg-primary);
+  outline-offset: 2px;
+}
+
+/* Display typography */
+.display-xl {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--text-display-xl);
+  line-height: 0.94;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+
+.display-l {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--text-display-l);
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+
+.h2-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-h2);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+
+.h3-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-h3);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+/* Container */
+.ca-container {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 48px);
+}
+
+/* Buttons (CP-01) */
+.ca-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.ca-btn-primary {
+  background: var(--bone);
+  color: var(--soil-0);
+  border-color: var(--bone);
+}
+
+.ca-btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+[data-theme="paper"] .ca-btn-primary {
+  background: var(--ink);
+  color: var(--paper-0);
+  border-color: var(--ink);
+}
+
+.ca-btn-secondary {
+  background: transparent;
+  color: var(--fg-primary);
+  border-color: var(--border-strong);
+}
+
+.ca-btn-secondary:hover:not(:disabled) {
+  border-color: var(--fg-primary);
+  background: var(--bg-panel);
+}
+
+.ca-btn-destructive {
+  background: transparent;
+  color: var(--accent-alert);
+  border-color: var(--accent-alert);
+}
+
+.ca-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* EvidenceChip (CP-07) with 2px leading evidence bar (§16) */
+.ca-evidence-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 9px;
+  border-radius: var(--radius-data);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-hairline);
+  border-left: 2px solid var(--accent-structure);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--fg-primary);
+  max-width: 100%;
+}
+
+.ca-evidence-chip[data-edge-class="direct_static"] {
+  border-left: 2px solid var(--accent-structure);
+}
+
+.ca-evidence-chip[data-edge-class="heuristic"] {
+  border-left: 2px dashed var(--fg-secondary);
+}
+
+.ca-evidence-chip[data-edge-class="unresolved"] {
+  border-left: 2px dotted var(--accent-alert);
+}
+
+/* M-01 Context Cursor */
+.ca-context-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  pointer-events: none;
+  will-change: transform;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.ca-context-cursor[data-visible="true"] {
+  opacity: 1;
+}
+
+.ca-context-cursor-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bone);
+  transform: translate(-50%, -50%);
+}
+
+.ca-context-cursor-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: var(--radius-data);
+  background: var(--bone);
+  color: var(--soil-0);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transform: translate(12px, 12px) scale(1);
+  transition: transform var(--dur-instant) var(--ease-out);
+}
+
+.ca-context-cursor[data-state="pressed"] .ca-context-cursor-chip {
+  transform: translate(12px, 12px) scale(0.92);
+}
+
+/* M-04 Staggered scroll: visible at rest without JS; hidden start gated under .js */
+html.js .ca-reveal-item[data-revealed="false"] {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+.ca-reveal-item {
+  transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js .ca-reveal-item[data-revealed="false"] {
+    opacity: 1;
+    transform: none;
+  }
+  .ca-reveal-item {
+    transition: none;
+  }
+  .ca-context-cursor {
+    transition: none;
+  }
+}
+
+/* M-05 Descent View Transition */
+::view-transition-old(root) {
+  animation: ca-descent-out var(--dur-page) var(--ease-in-out) both;
+}
+
+::view-transition-new(root) {
+  animation: ca-descent-in var(--dur-page) var(--ease-in-out) both;
+}
+
+@keyframes ca-descent-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes ca-descent-in {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 100ms;
+  }
+  @keyframes ca-descent-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/* M-09 Line flash highlight in source viewer */
+.ca-line-highlight {
+  background: rgba(212, 154, 58, 0.16);
+  animation: ca-line-settle 1.2s var(--ease-out) forwards;
+}
+
+@keyframes ca-line-settle {
+  0% {
+    background: rgba(212, 154, 58, 0.28);
+  }
+  100% {
+    background: rgba(212, 154, 58, 0.12);
+  }
+}
+
+/* M-13 Honest static skeleton */
+.ca-skeleton {
+  background: var(--bg-raised);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-data);
+  animation: ca-skel-fade 400ms var(--ease-out) 1 both;
+}
+
+@keyframes ca-skel-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "fixture": "fixture_broken_syntax",
+  "head_sha": "22c3e2cb71c3b827e4dd484e8a84bb14018ae356",
+  "expected_snapshot_status": "partial",
+  "expected_files": {
+    "ok.py": {
+      "parse_status": "parsed"
+    },
+    "broken.py": {
+      "parse_status": "partial"
+    },
+    "logo.bin": {
+      "parse_status": "excluded",
+      "excluded_reason": "binary"
+    },
+    "oversized.py": {
+      "parse_status": "excluded",
+      "excluded_reason": "size_limit"
+    }
+  },
+  "expected_ignored_secret": ".env",
+  "expected_symbols": [
+    {
+      "path": "ok.py",
+      "qualified_name": "healthy_helper",
+      "kind": "function"
+    }
+  ],
+  "prompt_injection_file": "ok.py",
+  "expected_commits": [
+    {
+      "sha": "22c3e2cb71c3b827e4dd484e8a84bb14018ae356",
+      "parents": [],
+      "author_name": "Fixture Author",
+      "author_email": "fixture@example.com",
+      "authored_at": "2026-03-01T08:00:00Z",
+      "committer_name": "Fixture Author",
+      "committer_at": "2026-03-01T08:00:00Z",
+      "message": "test: add broken syntax, prompt injection comment, binary and oversized file"
+    }
+  ]
+}

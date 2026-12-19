@@ -1,0 +1,89 @@
+{
+  "fixture": "fixture_ts_basic",
+  "head_sha": "6ad3511cf70eb72a5ac66273fcf66cbddd123559",
+  "expected_files": [
+    "src/components/SessionBadge.tsx",
+    "src/index.ts",
+    "src/session_store.test.ts",
+    "src/session_store.ts"
+  ],
+  "expected_symbols": [
+    {
+      "path": "src/session_store.ts",
+      "qualified_name": "createSession",
+      "kind": "function"
+    },
+    {
+      "path": "src/session_store.ts",
+      "qualified_name": "clearSession",
+      "kind": "function"
+    },
+    {
+      "path": "src/components/SessionBadge.tsx",
+      "qualified_name": "SessionBadge",
+      "kind": "function"
+    },
+    {
+      "path": "src/session_store.test.ts",
+      "qualified_name": "createSession sets token",
+      "kind": "test_candidate"
+    },
+    {
+      "path": "src/session_store.test.ts",
+      "qualified_name": "clearSession resets state",
+      "kind": "test_candidate"
+    }
+  ],
+  "expected_direct_edges": [
+    {
+      "source_path": "src/index.ts",
+      "target_path": "src/session_store.ts",
+      "edge_type": "imports"
+    },
+    {
+      "source_path": "src/index.ts",
+      "target_path": "src/components/SessionBadge.tsx",
+      "edge_type": "imports"
+    },
+    {
+      "source_path": "src/components/SessionBadge.tsx",
+      "target_path": "src/session_store.ts",
+      "edge_type": "imports"
+    },
+    {
+      "source_path": "src/session_store.test.ts",
+      "target_path": "src/session_store.ts",
+      "edge_type": "imports"
+    }
+  ],
+  "expected_renames": [
+    {
+      "old_path": "src/legacy_store.ts",
+      "new_path": "src/session_store.ts"
+    }
+  ],
+  "expected_commits": [
+    {
+      "sha": "6ad3511cf70eb72a5ac66273fcf66cbddd123559",
+      "parents": [
+        "f331177675527bd8f8c26dab878d732223cde322"
+      ],
+      "author_name": "Fixture Author",
+      "author_email": "fixture@example.com",
+      "authored_at": "2026-02-05T14:00:00Z",
+      "committer_name": "Fixture Author",
+      "committer_at": "2026-02-05T14:00:00Z",
+      "message": "refactor: rename legacy_store to session_store and add barrel + component"
+    },
+    {
+      "sha": "f331177675527bd8f8c26dab878d732223cde322",
+      "parents": [],
+      "author_name": "Fixture Author",
+      "author_email": "fixture@example.com",
+      "authored_at": "2026-02-01T10:00:00Z",
+      "committer_name": "Fixture Author",
+      "committer_at": "2026-02-01T10:00:00Z",
+      "message": "feat: add initial session store"
+    }
+  ]
+}

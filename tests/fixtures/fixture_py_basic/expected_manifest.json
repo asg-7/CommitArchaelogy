@@ -1,0 +1,121 @@
+{
+  "fixture": "fixture_py_basic",
+  "head_sha": "d413d62c1cf0003b0a1dd7767ae5d2c8fc996d50",
+  "expected_files": [
+    "README.md",
+    "src/__init__.py",
+    "src/app.py",
+    "src/auth.py",
+    "src/plugins.py",
+    "tests/test_auth.py"
+  ],
+  "expected_symbols": [
+    {
+      "path": "src/auth.py",
+      "qualified_name": "AuthService",
+      "kind": "class"
+    },
+    {
+      "path": "src/auth.py",
+      "qualified_name": "AuthService.verify_token",
+      "kind": "method"
+    },
+    {
+      "path": "src/auth.py",
+      "qualified_name": "hash_secret",
+      "kind": "function"
+    },
+    {
+      "path": "src/plugins.py",
+      "qualified_name": "load_plugin",
+      "kind": "function"
+    },
+    {
+      "path": "src/app.py",
+      "qualified_name": "handle_request",
+      "kind": "function"
+    },
+    {
+      "path": "src/app.py",
+      "qualified_name": "boot_plugin",
+      "kind": "function"
+    },
+    {
+      "path": "tests/test_auth.py",
+      "qualified_name": "test_verify_token_accepts_prefix",
+      "kind": "test_candidate"
+    },
+    {
+      "path": "tests/test_auth.py",
+      "qualified_name": "test_hash_secret",
+      "kind": "test_candidate"
+    }
+  ],
+  "expected_direct_edges": [
+    {
+      "source_path": "src/app.py",
+      "target_path": "src/auth.py",
+      "edge_type": "imports"
+    },
+    {
+      "source_path": "src/app.py",
+      "target_path": "src/plugins.py",
+      "edge_type": "imports"
+    },
+    {
+      "source_path": "tests/test_auth.py",
+      "target_path": "src/auth.py",
+      "edge_type": "imports"
+    }
+  ],
+  "expected_heuristic_edges": [
+    {
+      "source_path": "src/auth.py",
+      "target_path": "tests/test_auth.py",
+      "edge_type": "tested_by"
+    }
+  ],
+  "expected_unresolved_edges": [
+    {
+      "source_path": "src/plugins.py",
+      "edge_type": "imports",
+      "evidence_type": "dynamic_importlib"
+    }
+  ],
+  "expected_commits": [
+    {
+      "sha": "d413d62c1cf0003b0a1dd7767ae5d2c8fc996d50",
+      "parents": [
+        "30ce149bf7bbc9c2dda4486bfbf313e11fd26bb5"
+      ],
+      "author_name": "Fixture Author",
+      "author_email": "fixture@example.com",
+      "authored_at": "2026-01-20T09:15:00Z",
+      "committer_name": "Fixture Author",
+      "committer_at": "2026-01-20T09:15:00Z",
+      "message": "docs: add README"
+    },
+    {
+      "sha": "30ce149bf7bbc9c2dda4486bfbf313e11fd26bb5",
+      "parents": [
+        "c46007442b7fb969ea1a77d82f199e5581ce8217"
+      ],
+      "author_name": "Fixture Author",
+      "author_email": "fixture@example.com",
+      "authored_at": "2026-01-15T12:30:00Z",
+      "committer_name": "Fixture Author",
+      "committer_at": "2026-01-15T12:30:00Z",
+      "message": "feat: wire app request handler and auth tests"
+    },
+    {
+      "sha": "c46007442b7fb969ea1a77d82f199e5581ce8217",
+      "parents": [],
+      "author_name": "Fixture Author",
+      "author_email": "fixture@example.com",
+      "authored_at": "2026-01-10T10:00:00Z",
+      "committer_name": "Fixture Author",
+      "committer_at": "2026-01-10T10:00:00Z",
+      "message": "feat: add auth service and dynamic plugin loader"
+    }
+  ]
+}

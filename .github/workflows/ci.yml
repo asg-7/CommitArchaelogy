@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend-and-indexer:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: archaeology
+          POSTGRES_PASSWORD: archaeology_test_password
+          POSTGRES_DB: archaeology
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://archaeology:archaeology_test_password@localhost:5432/archaeology
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Materialize git fixtures from bundles
+        run: python tests/fixtures/setup_fixtures.py
+
+      - name: Lint (ruff)
+        run: ruff check src tests evals
+
+      - name: Strict typing (mypy)
+        run: mypy src
+
+      - name: Run pytest suite
+        run: pytest -v
+
+      - name: Run groundedness & citation evals (no-LLM deterministic + mock adapters)
+        run: python evals/run_eval.py --ci
+
+  frontend-and-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Typecheck & lint frontend
+        working-directory: frontend
+        run: npm run lint && npm run typecheck
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Check bundle for forbidden provider keys
+        run: python tests/check_bundle_secrets.py
+
+      - name: Install Playwright browsers & run smoke tests
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium && npx playwright test

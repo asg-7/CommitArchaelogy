@@ -1,0 +1,115 @@
+/* Commit Archaeology — Design System Tokens (Stage D Lock)
+ * Concept: "The Dig Site" — Surface is current structure (Verdigris), depth is time (Ochre).
+ */
+
+:root {
+  /* Soil (Dark theme — default) */
+  --soil-0: #0B0A09;
+  --soil-1: #12100E;
+  --soil-2: #1A1714;
+  --line: #2A2621;
+  --line-strong: #3A352E;
+
+  --bone: #EDE6D5;
+  --dust: #B3AB9A;
+  --silt: #8A8373;
+
+  --verdigris: #6FB8A4;
+  --ochre: #D49A3A;
+  --madder: #E5484D;
+
+  /* Paper (Light theme — also used once in Marketing M5 "Ask, with proof") */
+  --paper-0: #EFE8D8;
+  --paper-1: #E6DDC9;
+  --ink: #14120F;
+  --ink-2: #4A453B;
+  --paper-line: #CFC5AE;
+  --verdigris-ink: #1F6B58;
+  --ochre-ink: #7D5008; /* Deepened from #8A5A0C to achieve 4.84:1 on --paper-1 */
+  --madder-ink: #B3202B;
+
+  /* Active semantic aliases (Soil default) */
+  --bg-canvas: var(--soil-0);
+  --bg-panel: var(--soil-1);
+  --bg-raised: var(--soil-2);
+  --border-hairline: var(--line);
+  --border-strong: var(--line-strong);
+  --fg-primary: var(--bone);
+  --fg-secondary: var(--dust);
+  --fg-tertiary: var(--silt);
+  --accent-structure: var(--verdigris);
+  --accent-history: var(--ochre);
+  --accent-alert: var(--madder);
+
+  /* Typography */
+  --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Space Grotesk", sans-serif;
+  --font-sans: "Instrument Sans", "Plus Jakarta Sans", sans-serif;
+  --font-mono: "Commit Mono", "JetBrains Mono", monospace;
+
+  /* Fluid Type Scale */
+  --text-display-xl: clamp(3.5rem, 9vw, 9rem);
+  --text-display-l: clamp(2.5rem, 6vw, 5.5rem);
+  --text-h2: clamp(1.75rem, 3vw, 2.75rem);
+  --text-h3: 1.25rem;
+  --text-body: 1rem;
+  --text-app-body: 0.9375rem;
+  --text-small: 0.8125rem;
+  --text-code: 0.8125rem;
+
+  /* Spacing (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-18: 72px;
+  --space-28: 112px;
+  --space-44: 176px;
+  --section-pad-y: clamp(96px, 14vw, 200px);
+
+  /* Radius */
+  --radius-data: 2px;
+  --radius-control: 6px;
+  --radius-sheet: 12px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-instant: 80ms;
+  --dur-fast: 160ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
+  --dur-page: 560ms;
+}
+
+[data-theme="paper"] {
+  --bg-canvas: var(--paper-0);
+  --bg-panel: var(--paper-1);
+  --bg-raised: var(--paper-1);
+  --border-hairline: var(--paper-line);
+  --border-strong: var(--paper-line);
+  --fg-primary: var(--ink);
+  --fg-secondary: var(--ink-2);
+  --fg-tertiary: var(--ink-2);
+  --accent-structure: var(--verdigris-ink);
+  --accent-history: var(--ochre-ink);
+  --accent-alert: var(--madder-ink);
+}
+
+/* Focus accessibility (2px bone outline, 2px soil gap) */
+:focus-visible {
+  outline: 2px solid var(--fg-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 0ms;
+    --dur-fast: 80ms;
+    --dur-base: 100ms;
+    --dur-slow: 100ms;
+    --dur-page: 100ms;
+  }
+}

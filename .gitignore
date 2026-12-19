@@ -1,0 +1,38 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/.taste-skill/
+.taste-skill/
+frontend/test-results/
+frontend/playwright-report/
+.vercel/
+frontend/.vercel/
+
+# Embedded Postgres / Local DB data
+.pgdata/
+.pgdata*/
+*.db
+*.sqlite
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Materialized fixture git dirs & ignored fixture secrets (restored from repo.bundle)
+tests/fixtures/*/.git/
+tests/fixtures/fixture_broken_syntax/.env
+tests/fixtures/fixture_broken_syntax/large_generated.py
