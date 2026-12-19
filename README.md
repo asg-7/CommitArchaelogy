@@ -1,5 +1,7 @@
 # Commit Archaeology
 
+**Live Deployment:** https://frontend-roan-phi-37.vercel.app
+
 Commit Archaeology turns a public GitHub repository into an inspectable map of its current structure, its Git history, and answers that cite the exact file, symbol, and commit behind every claim.
 
 **Repository code is never executed.** Parsing, dependency graph construction, Git history ingestion, search, and impact traversal are strictly deterministic and run with zero LLM keys configured.
