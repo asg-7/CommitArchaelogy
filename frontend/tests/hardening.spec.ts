@@ -21,6 +21,8 @@ for (const repo of ["encode/httpx", "fastapi/full-stack-fastapi-template"]) {
     await expect(graph).toBeVisible({ timeout: 30000 });
     const nodes = graph.locator("[data-graph-interactive]");
     expect(await nodes.count()).toBeGreaterThan(2);
+    await expect(graph.locator("text")).toHaveCount((await nodes.count()) * 2);
+    expect(await graph.locator(".ca-arch-idle-flow").count()).toBeGreaterThan(0);
     const positions = await nodes.evaluateAll(els => els.map(el => el.getAttribute("transform")));
     await expect(graph.locator(".ca-arch-pulse-beam")).toHaveCount(0);
     await nodes.first().hover();

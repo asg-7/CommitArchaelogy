@@ -183,12 +183,70 @@ export function ArchitectureGraph({
       const level = Math.min(5, levels.get(n.id) ?? 5);
       groups.set(level, [...(groups.get(level) || []), n]);
     }
-    for (const [level, group] of groups) group.forEach((n,i) => pos.set(n.id, {
-      x: 100 + level * 168, y: 90 + (i + 1) * (CANVAS_H - 210) / (group.length + 1),
-      r: Math.min(13, Math.max(6.5, 6 + Math.sqrt(degreeMap.get(n.id) || 0) * 1.45)),
-    }));
+    const maxLevel = Math.max(2, ...groups.keys());
+    const step = (CANVAS_W - 200) / maxLevel;
+    for (const [level, group] of groups) {
+      const columns = Math.ceil(group.length / 10);
+      const rows = Math.ceil(group.length / columns);
+      const spacing = Math.min(104, step * 0.45 / Math.max(1, columns - 1));
+      group.forEach((n, i) => {
+        const column = Math.floor(i / rows);
+        const row = i % rows;
+        pos.set(n.id, {
+          x: 100 + level * step + (column - (columns - 1) / 2) * spacing,
+          y: 75 + (row + 1) * (CANVAS_H - 225) / (rows + 1),
+          r: Math.min(13, Math.max(6.5, 6 + Math.sqrt(degreeMap.get(n.id) || 0) * 1.45)),
+        });
+      });
+    }
     return { pos, edges };
   }, [visibleData, degreeMap, data.summary.entry_points]);
+
+  // Position labels once per layout. Prefer the nearest free space around each node.
+  const labelPositions = useMemo(() => {
+    type Box = { x: number; y: number; w: number; h: number };
+    const placed: Box[] = [];
+    const result = new Map<string, { dx: number; dy: number; width: number }>();
+    const nodes = [...visibleData.nodes].sort((a, b) =>
+      (degreeMap.get(b.id) || 0) - (degreeMap.get(a.id) || 0) || a.path.localeCompare(b.path));
+    const overlaps = (a: Box, b: Box) =>
+      Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+      Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const obstacles = [...layout.pos.values()].map(p => ({
+      x: p.x - p.r - 3, y: p.y - p.r - 3, w: 2 * p.r + 6, h: 2 * p.r + 6
+    }));
+    for (const node of nodes) {
+      const p = layout.pos.get(node.id);
+      if (!p) continue;
+      const file = node.file_name.length > 26 ? node.file_name.slice(0, 25) + "..." : node.file_name;
+      const folder = folderLabel(node.path);
+      const folderText = folder.length > 28 ? folder.slice(0, 27) + "..." : folder;
+      const w = Math.max(file.length * 7.1, folderText.length * 6.0) + 18;
+      const h = 34;
+      const gap = p.r + 8;
+      const candidates: Box[] = [];
+      for (const extra of [0, 20, 42, 68]) {
+        for (const [x, y] of [
+          [p.x + gap + extra, p.y - h / 2],
+          [p.x - gap - extra - w, p.y - h / 2],
+          [p.x - w / 2, p.y - gap - extra - h],
+          [p.x - w / 2, p.y + gap + extra],
+          [p.x + gap + extra, p.y - h - 3],
+          [p.x - gap - extra - w, p.y + 3],
+        ]) {
+          candidates.push({ x: Math.max(4, Math.min(CANVAS_W - w - 4, x)),
+            y: Math.max(48, Math.min(CANVAS_H - h - 55, y)), w, h });
+        }
+      }
+      const score = (box: Box) => placed.reduce((n, b) => n + overlaps(box, b) * 12, 0) +
+        obstacles.reduce((n, b) => n + overlaps(box, b) * 8, 0) +
+        Math.hypot(box.x + w / 2 - p.x, box.y + h / 2 - p.y) * 0.08;
+      const box = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best);
+      placed.push(box);
+      result.set(node.id, { dx: box.x - p.x + 6, dy: box.y - p.y + 12, width: w });
+    }
+    return result;
+  }, [visibleData.nodes, layout.pos, degreeMap]);
 
   // Active focus from hover OR locked selection
   const activeCompId = hoveredCompId || selectedCompId;
@@ -451,6 +509,18 @@ export function ArchitectureGraph({
           92%, 100% {
             opacity: 0.26;
           }
+        }
+        @keyframes ca-arch-idle-flow {
+          from { stroke-dashoffset: 84; }
+          to { stroke-dashoffset: 0; }
+        }
+        .ca-arch-idle-flow {
+          animation: ca-arch-idle-flow 5s linear infinite;
+          pointer-events: none;
+        }
+        html[data-page-hidden="true"] .ca-arch-idle-flow { animation-play-state: paused; }
+        @media (prefers-reduced-motion: reduce) {
+          .ca-arch-idle-flow { display: none; animation: none; }
         }
         .ca-arch-pulse-beam {
           animation: ca-arch-edge-pulse 3.2s linear infinite;
@@ -985,7 +1055,7 @@ export function ArchitectureGraph({
                     fontSize: "0.75rem",
                   }}
                 >
-                  Hover to see connected files
+                  Arrows show dependency direction
                 </div>
                 <div
                   style={{
@@ -1041,7 +1111,7 @@ export function ArchitectureGraph({
                 transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
                 style={{ transformOrigin: `${CANVAS_W / 2}px ${CANVAS_H / 2}px` }}
               >
-                {/* Every directional edge animates a slow travelling light pulse from source -> target */}
+                {/* Edges retain visible direction and a subtle source-to-target flow at rest. */}
                 {layout.edges.map((e, idx) => {
                   const s = layout.pos.get(e.source_id);
                   const t = layout.pos.get(e.target_id);
@@ -1079,7 +1149,7 @@ export function ArchitectureGraph({
                   const ay = t.y - uy * tipDist;
                   const angleDeg = (Math.atan2(uy, ux) * 180) / Math.PI;
                   const delaySec = -((idx % 9) * 0.35);
-                  const edgeOpacity = isLit ? 1 : activeCompId ? 0.38 : 0.72;
+                  const edgeOpacity = isLit ? 1 : activeCompId ? 0.48 : 1;
 
                   return (
                     <g key={e.id} opacity={edgeOpacity} onClick={ev => {
@@ -1090,11 +1160,17 @@ export function ArchitectureGraph({
                       <path
                         d={pathD}
                         fill="none"
-                        stroke={isLit ? pulseColor : "var(--edge-idle)"}
-                        strokeWidth={isLit ? 1.4 : 1}
+                        stroke={isLit ? pulseColor : isHeuristic ? "#D49A3A" : "var(--edge-idle)"}
+                        strokeWidth={isLit ? 1.6 : 1.5}
                         strokeDasharray={isHeuristic ? "4 4" : undefined}
-                        opacity={isLit ? 0.45 : 0.7}
+                        opacity={isLit ? 0.55 : 1}
                       />
+                      {!activeCompId && !isHeuristic && <path
+                        d={pathD} pathLength={100} fill="none" stroke="var(--accent-graph)"
+                        strokeWidth={2} strokeLinecap="round" strokeDasharray="9 75"
+                        className="ca-arch-idle-flow" opacity={0.8}
+                        style={{ animationDelay: `${delaySec}s` }}
+                      />}
                       {/* Slow travelling light pulse strictly from source -> target */}
                       {isLit && <path
                         d={pathD}
@@ -1154,7 +1230,7 @@ export function ArchitectureGraph({
                     ? "var(--edge-outgoing)"
                     : isSearchHit
                     ? "#FBBF24"
-                    : "#5B5A70";
+                    : "#817598";
 
                   const haloColor = isActive
                     ? "rgba(167, 139, 250, 0.28)"
@@ -1171,17 +1247,11 @@ export function ArchitectureGraph({
                     : "transparent";
 
                   const radius = isActive ? Math.max(13, p.r + 3) : isLit ? Math.max(9.5, p.r + 1) : p.r;
-                  const showLabel = isActive || isIn || isOut || isSearchHit;
+                  const displayFile = comp.file_name.length > 26
+                    ? `${comp.file_name.slice(0, 25)}...` : comp.file_name;
                   const subFolder = folderLabel(comp.path);
-                  const displayFile =
-                    comp.file_name.length > 26
-                      ? `${comp.file_name.slice(0, 25)}...`
-                      : comp.file_name;
-                  const displayFolder =
-                    subFolder.length > 28 ? `${subFolder.slice(0, 27)}...` : subFolder;
-                  const labelW = Math.max(displayFile.length * 7.1, displayFolder.length * 6.0) + 18;
-                  const placeLeft = p.x > CANVAS_W * 0.74;
-                  const labelOffsetX = placeLeft ? -(radius + 10 + labelW) : radius + 10;
+                  const displayFolder = subFolder.length > 28 ? `${subFolder.slice(0, 27)}...` : subFolder;
+                  const label = labelPositions.get(comp.id);
 
                   return (
                     <g
@@ -1196,7 +1266,7 @@ export function ArchitectureGraph({
                       }}
                       style={{
                         cursor: "pointer",
-                        opacity: isDimmed ? 0.36 : 1,
+                        opacity: isDimmed ? 0.72 : 1,
                         transition: "opacity 180ms ease",
                       }}
                     >
@@ -1222,15 +1292,15 @@ export function ArchitectureGraph({
                       />
 
                       {/* Floating node label */}
-                      {showLabel ? (
-                        <g transform={`translate(${labelOffsetX}, -6)`} style={{ pointerEvents: "none" }}>
+                      {label ? (
+                        <g transform={`translate(${label.dx}, ${label.dy})`} style={{ pointerEvents: "none" }}>
                           <rect
                             x={-6}
                             y={-12}
-                            width={labelW}
+                            width={label.width}
                             height={34}
                             rx={6}
-                            fill="rgba(12, 11, 18, 0.88)"
+                            fill="var(--soil-1)"
                             stroke="rgba(255, 255, 255, 0.09)"
                             strokeWidth={1}
                           />
