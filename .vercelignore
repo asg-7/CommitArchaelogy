@@ -7,11 +7,11 @@
 .pytest_cache/
 .ruff_cache/
 .unslop-anything/
-design/
-evals/
-scripts/
-src/
-tests/
+/design/
+/evals/
+/scripts/
+/src/
+/tests/
 *.md
 *.sql
 *.yml
