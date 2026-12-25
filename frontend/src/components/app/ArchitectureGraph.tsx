@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
-  ExternalLink,
   FileCode2,
   Folder,
   FolderOpen,
@@ -16,7 +15,6 @@ import {
   Search,
   Settings,
   Sparkles,
-  X,
   Zap,
   ZoomIn,
   ZoomOut,
@@ -26,6 +24,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { ContextInspector, type InspectorTab } from "@/components/app/ContextInspector";
+import type { InvestigationHighlight } from "@/components/app/ChangeInvestigationPanel";
 import { StrataTimeline } from "@/components/app/StrataTimeline";
 import {
   apiFetch,
@@ -103,6 +103,8 @@ export function ArchitectureGraph({
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
   const [hoveredCompId, setHoveredCompId] = useState<string | null>(null);
   const [selectedCompId, setSelectedCompId] = useState<string | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("details");
+  const [investigationHighlight, setInvestigationHighlight] = useState<InvestigationHighlight | null>(null);
   const [showHints, setShowHints] = useState(true);
   const [quickQuestion, setQuickQuestion] = useState("");
   const [zoom, setZoom] = useState(1);
@@ -925,52 +927,46 @@ export function ArchitectureGraph({
               <span>Investigations</span>
             </div>
             <div style={{ display: "grid", gap: "3px" }}>
-              <Link
-                href={`${basePath}/ask?q=${encodeURIComponent(
-                  "What ideas or approaches were tried and reverted or rejected in this repository?"
-                )}`}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedCompId || defaultHubId;
+                  if (target) setSelectedCompId(target);
+                  setInspectorTab("history");
+                }}
                 style={{
-                  padding: "4px 7px",
+                  padding: "5px 7px",
                   borderRadius: "5px",
-                  background: "rgba(255, 255, 255, 0.025)",
-                  border: "1px solid rgba(255, 255, 255, 0.05)",
-                  color: "#D1D0DC",
+                  background: inspectorTab === "history" && selectedCompId ? "rgba(139, 92, 246, 0.16)" : "rgba(255, 255, 255, 0.025)",
+                  border: inspectorTab === "history" && selectedCompId ? "1px solid rgba(167, 139, 250, 0.3)" : "1px solid rgba(255, 255, 255, 0.05)",
+                  color: "#E4E3EC",
                   fontSize: "0.73rem",
-                  textDecoration: "none",
+                  textAlign: "left",
+                  cursor: "pointer",
                 }}
               >
-                Rejected Idea Check
-              </Link>
-              <Link
-                href={`${basePath}/signals`}
+                Why does this exist?
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedCompId || defaultHubId;
+                  if (target) setSelectedCompId(target);
+                  setInspectorTab("impact");
+                }}
                 style={{
-                  padding: "4px 7px",
+                  padding: "5px 7px",
                   borderRadius: "5px",
-                  background: "rgba(255, 255, 255, 0.025)",
-                  border: "1px solid rgba(255, 255, 255, 0.05)",
-                  color: "#D1D0DC",
+                  background: inspectorTab === "impact" && selectedCompId ? "rgba(251, 191, 36, 0.12)" : "rgba(255, 255, 255, 0.025)",
+                  border: inspectorTab === "impact" && selectedCompId ? "1px solid rgba(251, 191, 36, 0.28)" : "1px solid rgba(255, 255, 255, 0.05)",
+                  color: "#E4E3EC",
                   fontSize: "0.73rem",
-                  textDecoration: "none",
+                  textAlign: "left",
+                  cursor: "pointer",
                 }}
               >
-                Repo Liveness
-              </Link>
-              <Link
-                href={`${basePath}/ask?q=${encodeURIComponent(
-                  "Which dependencies or core modules have risky upgrade or breaking-change history?"
-                )}`}
-                style={{
-                  padding: "4px 7px",
-                  borderRadius: "5px",
-                  background: "rgba(255, 255, 255, 0.025)",
-                  border: "1px solid rgba(255, 255, 255, 0.05)",
-                  color: "#D1D0DC",
-                  fontSize: "0.73rem",
-                  textDecoration: "none",
-                }}
-              >
-                Dependency Upgrade Check
-              </Link>
+                What happens if I change this?
+              </button>
             </div>
 
             <div
@@ -984,19 +980,26 @@ export function ArchitectureGraph({
                 gap: "3px",
               }}
             >
-              <Link
-                href={`${basePath}/ask?q=${encodeURIComponent(
-                  `Can we safely remove ${selectedComp?.file_name || "this file"}?`
-                )}`}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedCompId || defaultHubId;
+                  if (target) setSelectedCompId(target);
+                  setInspectorTab("impact");
+                }}
                 style={{
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
                   gap: "6px",
+                  background: "transparent",
+                  border: 0,
+                  padding: 0,
                   color: "#EDE9FE",
                   fontSize: "0.74rem",
                   fontWeight: 600,
-                  textDecoration: "none",
+                  cursor: "pointer",
+                  textAlign: "left",
                 }}
               >
                 <span>Safe Removal</span>
@@ -1009,9 +1012,9 @@ export function ArchitectureGraph({
                     flexShrink: 0,
                   }}
                 />
-              </Link>
+              </button>
               <p style={{ margin: 0, fontSize: "0.66rem", lineHeight: 1.35, color: "#8E8D9E" }}>
-                Static imports only — dynamic imports, reflection, and runtime wiring are not detected.
+                Static references only — dynamic imports and runtime wiring are not detected.
               </p>
             </div>
           </div>
@@ -1316,11 +1319,25 @@ export function ArchitectureGraph({
                   const isIn = litIncomingNodes.has(comp.id);
                   const isOut = litOutgoingNodes.has(comp.id);
                   const isSearchHit = searchMatches ? searchMatches.has(comp.id) : false;
-                  const isLit = isActive || isIn || isOut || isSearchHit;
-                  const isDimmed = Boolean(activeCompId) && !isLit;
+                  const isInvDirect = investigationHighlight?.directPaths.has(comp.path) ?? false;
+                  const isInvTransitive = investigationHighlight?.transitivePaths.has(comp.path) ?? false;
+                  const isInvUnresolved = investigationHighlight?.unresolvedPaths.has(comp.path) ?? false;
+                  const hasInv = Boolean(investigationHighlight);
+                  const isLit = hasInv
+                    ? isActive || isInvDirect || isInvTransitive || isInvUnresolved
+                    : isActive || isIn || isOut || isSearchHit;
+                  const isDimmed = (hasInv || Boolean(activeCompId)) && !isLit;
 
                   const nodeColor = isActive
                     ? "#A78BFA"
+                    : hasInv
+                    ? isInvDirect
+                      ? "#A78BFA"
+                      : isInvTransitive
+                      ? "#FBBF24"
+                      : isInvUnresolved
+                      ? "#A1A1AA"
+                      : "#5B5A70"
                     : isIn
                     ? "#60A5FA"
                     : isOut
@@ -1331,6 +1348,12 @@ export function ArchitectureGraph({
 
                   const haloColor = isActive
                     ? "rgba(167, 139, 250, 0.28)"
+                    : hasInv
+                    ? isInvDirect
+                      ? "rgba(167, 139, 250, 0.26)"
+                      : isInvTransitive
+                      ? "rgba(251, 191, 36, 0.22)"
+                      : "transparent"
                     : isIn
                     ? "rgba(96, 165, 250, 0.24)"
                     : isOut
@@ -1716,265 +1739,42 @@ export function ArchitectureGraph({
       {/* Right-hand Contextual Inspector */}
       <AnimatePresence>
         {selectedComp ? (
-          <motion.aside
-            key={selectedComp.id}
-            aria-label="Component inspector"
-            className="ca-inspector-panel"
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 16 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            style={{
-              padding: "16px",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              gap: "16px",
-              overflowY: "auto",
+          <ContextInspector
+            owner={owner}
+            repo={repo}
+            repositoryUrl={data.repository_url}
+            snapshotSha={data.commit_sha}
+            basePath={basePath}
+            component={selectedComp}
+            incoming={selectedCompConnections.incoming}
+            outgoing={selectedCompConnections.outgoing}
+            compById={compById}
+            selectedFileCommit={selectedFileCommit}
+            commits={commits}
+            isLiveFallback={Boolean(data.is_live_github_fallback)}
+            roleLabel={languageRoleLabel(selectedComp.language, selectedComp.file_name)}
+            relativeTime={formatRelativeTime(selectedFileCommit?.authored_at)}
+            activeTab={inspectorTab}
+            onChangeTab={setInspectorTab}
+            onFocusComponent={(id) => {
+              setInspectorTab("details");
+              setInvestigationHighlight(null);
+              focusComponent(id);
             }}
-          >
-            <div style={{ display: "grid", gap: "16px" }}>
-              {/* Header */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" }}>
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", minWidth: 0 }}>
-                  <span
-                    style={{
-                      width: "34px",
-                      height: "34px",
-                      borderRadius: "8px",
-                      background: "rgba(139, 92, 246, 0.16)",
-                      border: "1px solid rgba(167, 139, 250, 0.28)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      color: "#C4B5FD",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <FileCode2 size={17} strokeWidth={1.7} />
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <h3
-                      style={{
-                        margin: 0,
-                        fontSize: "0.95rem",
-                        fontWeight: 600,
-                        color: "#F3F2F7",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {selectedComp.file_name}
-                    </h3>
-                    <div style={{ fontSize: "0.75rem", color: "#8E8D9E" }}>
-                      {languageRoleLabel(selectedComp.language, selectedComp.file_name)}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedCompId(null)}
-                  aria-label="Close inspector"
-                  style={{
-                    background: "transparent",
-                    border: 0,
-                    color: "#717082",
-                    cursor: "pointer",
-                    padding: "4px",
-                  }}
-                >
-                  <X size={15} strokeWidth={1.7} />
-                </button>
-              </div>
-
-              <p style={{ margin: 0, fontSize: "0.8rem", lineHeight: 1.5, color: "#A1A0B0" }}>
-                Located at <span className="mono" style={{ color: "#D4D3E0" }}>{selectedComp.path}</span>.{" "}
-                {selectedComp.line_count > 0 ? `${selectedComp.line_count} lines.` : ""}
-              </p>
-
-              {/* Used by */}
-              <div style={{ display: "grid", gap: "8px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#D4D3E0" }}>Used by</span>
-                  <span
-                    className="mono"
-                    style={{
-                      fontSize: "0.72rem",
-                      padding: "1px 7px",
-                      borderRadius: "6px",
-                      background: "rgba(139, 92, 246, 0.16)",
-                      color: "#C4B5FD",
-                    }}
-                  >
-                    {selectedCompConnections.incoming.length}
-                  </span>
-                </div>
-                {selectedCompConnections.incoming.length === 0 ? (
-                  <div style={{ fontSize: "0.76rem", color: "#717082" }}>No incoming static edges.</div>
-                ) : (
-                  <div style={{ display: "grid", gap: "4px" }}>
-                    {selectedCompConnections.incoming.slice(0, 8).map((c) => {
-                      const src = compById.get(c.source_id);
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => focusComponent(c.source_id)}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "8px",
-                            textAlign: "left",
-                            padding: "6px 8px",
-                            borderRadius: "7px",
-                            background: "rgba(255, 255, 255, 0.03)",
-                            border: "1px solid rgba(255, 255, 255, 0.06)",
-                            color: "#D4D3E0",
-                            fontSize: "0.78rem",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <span style={{ color: "#60A5FA", fontSize: "0.72rem" }}>↙</span>
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {src?.file_name || c.source_label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                    {selectedCompConnections.incoming.length > 8 ? (
-                      <div style={{ fontSize: "0.72rem", color: "#717082", paddingLeft: "4px" }}>
-                        +{selectedCompConnections.incoming.length - 8} more callers
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-
-              {/* Uses */}
-              <div style={{ display: "grid", gap: "8px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#D4D3E0" }}>Uses</span>
-                  <span
-                    className="mono"
-                    style={{
-                      fontSize: "0.72rem",
-                      padding: "1px 7px",
-                      borderRadius: "6px",
-                      background: "rgba(139, 92, 246, 0.16)",
-                      color: "#C4B5FD",
-                    }}
-                  >
-                    {selectedCompConnections.outgoing.length}
-                  </span>
-                </div>
-                {selectedCompConnections.outgoing.length === 0 ? (
-                  <div style={{ fontSize: "0.76rem", color: "#717082" }}>No outgoing static edges.</div>
-                ) : (
-                  <div style={{ display: "grid", gap: "4px" }}>
-                    {selectedCompConnections.outgoing.slice(0, 8).map((c) => {
-                      const tgt = compById.get(c.target_id);
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => focusComponent(c.target_id)}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "8px",
-                            textAlign: "left",
-                            padding: "6px 8px",
-                            borderRadius: "7px",
-                            background: "rgba(255, 255, 255, 0.03)",
-                            border: "1px solid rgba(255, 255, 255, 0.06)",
-                            color: "#D4D3E0",
-                            fontSize: "0.78rem",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <span style={{ color: "#C084FC", fontSize: "0.72rem" }}>↗</span>
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {tgt?.file_name || c.target_label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                    {selectedCompConnections.outgoing.length > 8 ? (
-                      <div style={{ fontSize: "0.72rem", color: "#717082", paddingLeft: "4px" }}>
-                        +{selectedCompConnections.outgoing.length - 8} more dependencies
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-
-              {/* Last modified */}
-              <div style={{ display: "grid", gap: "6px", paddingTop: "8px", borderTop: "1px solid rgba(255, 255, 255, 0.07)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", color: "#A1A0B0", fontWeight: 600 }}>
-                  <Clock size={12} strokeWidth={1.7} />
-                  <span>Last modified</span>
-                </div>
-                <div style={{ fontSize: "0.78rem", color: "#D4D3E0" }}>
-                  {formatRelativeTime(selectedFileCommit?.authored_at)}
-                </div>
-                <div
-                  className="mono"
-                  style={{
-                    fontSize: "0.73rem",
-                    color: "#8E8D9E",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {(selectedFileCommit?.sha || data.commit_sha).slice(0, 7)}
-                  {selectedFileCommit?.message ? ` · ${selectedFileCommit.message}` : ""}
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Actions */}
-            <div style={{ display: "grid", gap: "8px", paddingTop: "12px", borderTop: "1px solid rgba(255, 255, 255, 0.07)" }}>
-              <a
-                href={selectedComp.github_url}
-                target="_blank"
-                rel="noreferrer"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "8px",
-                  minHeight: "38px",
-                  padding: "8px 12px",
-                  borderRadius: "8px",
-                  background: "rgba(255, 255, 255, 0.06)",
-                  border: "1px solid rgba(255, 255, 255, 0.1)",
-                  color: "#F3F2F7",
-                  fontSize: "0.8rem",
-                  fontWeight: 500,
-                  textDecoration: "none",
-                }}
-              >
-                <ExternalLink size={14} strokeWidth={1.7} />
-                <span>View on GitHub →</span>
-              </a>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.74rem", paddingInline: "2px" }}>
-                <Link
-                  href={`${basePath}/explore?file=${encodeURIComponent(selectedComp.path)}`}
-                  style={{ color: "#9A99AA", textDecoration: "none" }}
-                >
-                  Inspect source
-                </Link>
-                <Link
-                  href={`${basePath}/impact`}
-                  style={{ color: "#9A99AA", textDecoration: "none" }}
-                >
-                  Trace impact
-                </Link>
-              </div>
-            </div>
-          </motion.aside>
+            onFocusPath={(filePath) => {
+              const target = compByPath.get(filePath);
+              if (target) {
+                setInspectorTab("details");
+                focusComponent(target.id);
+              }
+            }}
+            onHighlight={setInvestigationHighlight}
+            onClose={() => {
+              setInspectorTab("details");
+              setInvestigationHighlight(null);
+              setSelectedCompId(null);
+            }}
+          />
         ) : null}
       </AnimatePresence>
     </div>

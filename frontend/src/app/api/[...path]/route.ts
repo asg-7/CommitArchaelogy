@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import demoDataRaw from "@/data/demo_data.json";
+import { buildRepositoryIntroduction } from "@/lib/repoIntroduction";
 
 type DemoBundle = Record<string, any>;
 const DEMO_DATA = demoDataRaw as DemoBundle;
@@ -431,6 +432,7 @@ async function fetchLiveGitHubFallback(owner: string, repo: string) {
         recently_changed: [],
       },
     },
+    repo_description: typeof rData.description === "string" ? rData.description : "",
     tree: treeItems,
     file_contents: fileContents,
     symbols: [],
@@ -845,7 +847,74 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
           components_count: fileMap.size,
           connections_count: archEdges.length,
         },
+        is_live_github_fallback: Boolean(bundle.is_live_github_fallback),
       });
+    }
+
+    if (action === "introduction") {
+      const repoOwner = bundle.detail.repository.owner;
+      const repoName = bundle.detail.repository.name;
+      const sha = bundle.detail.snapshot.commit_sha;
+      const tree = (bundle.tree || []) as any[];
+      const readmeCandidates = ["readme.md", "readme.markdown", "readme.rst", "readme.txt", "readme"];
+      const readmeEntry = tree.find(
+        (t) => !String(t.path).includes("/") && readmeCandidates.includes(String(t.path).toLowerCase())
+      );
+      const readmePath: string | null = readmeEntry ? String(readmeEntry.path) : null;
+
+      let readmeText: string | null =
+        bundle.readme_text ?? (readmePath ? bundle.file_contents?.[readmePath] ?? null : null);
+
+      const fetchRawFile = async (filePath: string): Promise<string | null> => {
+        try {
+          const url = `https://raw.githubusercontent.com/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/${encodeURIComponent(sha)}/${filePath}`;
+          const resp = await fetch(url, { signal: AbortSignal.timeout(4000) });
+          if (!resp.ok) return null;
+          return (await resp.text()).slice(0, 60_000);
+        } catch {
+          return null;
+        }
+      };
+
+      if (readmeText === null && readmePath) {
+        readmeText = await fetchRawFile(readmePath);
+        bundle.readme_text = readmeText || "";
+      }
+
+      let pkgJsonText: string | null = bundle.file_contents?.["package.json"] ?? null;
+      let pyprojectText: string | null = bundle.file_contents?.["pyproject.toml"] ?? null;
+
+      if (!readmeText) {
+        if (pkgJsonText === null && tree.some((t) => String(t.path).toLowerCase() === "package.json")) {
+          pkgJsonText = await fetchRawFile("package.json");
+        }
+        if (pyprojectText === null && tree.some((t) => String(t.path).toLowerCase() === "pyproject.toml")) {
+          pyprojectText = await fetchRawFile("pyproject.toml");
+        }
+      }
+
+      const central = bundle.detail.overview?.central_modules || [];
+      const entryPoints = central.slice(0, 5).map((m: any) => ({
+        file: String(m.path).split("/").pop() || String(m.path),
+        path: String(m.path),
+        role: String(m.definition || `${m.in_degree} incoming, ${m.out_degree} outgoing connections`),
+      }));
+      const langs = (bundle.detail.overview?.languages || []).map((l: any) => String(l.language || ""));
+
+      return NextResponse.json(
+        buildRepositoryIntroduction({
+          owner: repoOwner,
+          repoName,
+          readmeText,
+          readmePath,
+          repoDescription: bundle.repo_description || null,
+          packageJsonText: pkgJsonText,
+          pyprojectText,
+          languages: langs,
+          parsedFilesCount: bundle.detail.snapshot?.files_parsed || 0,
+          entryPoints,
+        })
+      );
     }
 
     if (action === "commits") {
@@ -943,6 +1012,10 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
             ? `Manually review ${unresolved.length} unresolved dynamic edge(s).`
             : "Verify any runtime reflection or dynamic entrypoints manually.",
         ],
+        limited_data: Boolean(bundle.is_live_github_fallback),
+        caveat: bundle.is_live_github_fallback
+          ? "Fallback mode only resolves file-level static imports; symbol and test tracing requires the Python backend."
+          : null,
       });
     }
 

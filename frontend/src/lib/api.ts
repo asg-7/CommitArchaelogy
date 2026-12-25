@@ -153,6 +153,84 @@ export interface ArchitectureResponse {
     components_count: number;
     connections_count: number;
   };
+  is_live_github_fallback?: boolean;
+}
+
+export type EvidenceClass =
+  | "direct_source"
+  | "historical"
+  | "maintainer_statement"
+  | "heuristic"
+  | "missing";
+
+export interface EvidenceRecord {
+  type: "commit" | "pull_request" | "issue" | "comment" | "source_diff" | "source_file";
+  title: string;
+  url?: string | null;
+  date?: string | null;
+  state?: string | null;
+  excerpt?: string | null;
+  path?: string | null;
+  line_start?: number | null;
+  line_end?: number | null;
+  sha?: string | null;
+  number?: number | null;
+  match_reason?: string | null;
+  evidence_class: EvidenceClass;
+  confidence?: "confirmed" | "likely" | "unknown";
+}
+
+export interface ImpactNodeItem {
+  id?: string;
+  node_id?: string;
+  path?: string;
+  label?: string;
+  node_type?: string;
+  edge_type?: string;
+  evidence_type?: string;
+  resolution_status?: EdgeClass;
+  confidence?: number;
+  hop?: number;
+  reason?: string;
+}
+
+export interface ImpactAnalysisResponse {
+  commit_sha: string;
+  snapshot_id?: string;
+  target_type: "file" | "symbol" | "diff";
+  target: string;
+  depth: number;
+  direct_dependants: ImpactNodeItem[];
+  transitive_dependants: ImpactNodeItem[];
+  test_candidates: ImpactNodeItem[];
+  recent_commits: CommitItem[];
+  unresolved_edges: EdgeItem[];
+  suggested_manual_checks: string[];
+  limited_data?: boolean;
+  caveat?: string | null;
+}
+
+export interface VerdictEvidenceItem {
+  kind?: string;
+  url?: string | null;
+  title?: string | null;
+  excerpt?: string | null;
+  date?: string | null;
+  sha?: string | null;
+  number?: number | null;
+  state?: string | null;
+  path?: string | null;
+  reason?: string | null;
+}
+
+export interface VerdictResponse {
+  verdict: string;
+  confidence: string;
+  summary: string;
+  caveats?: string[];
+  evidence?: VerdictEvidenceItem[];
+  snapshot_sha?: string | null;
+  extra?: Record<string, unknown>;
 }
 
 export interface CommitFileEntry {

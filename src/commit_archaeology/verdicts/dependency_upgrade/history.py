@@ -18,10 +18,9 @@ def get_manifest_commits(conn: Any, repo_id: Any, snapshot_id: Any = None) -> Li
     if _is_psycopg_conn(conn):
         if snapshot_id is not None:
             query = """
-                SELECT c.sha, c.message, c.authored_at AS date, cf.path, f.content_text AS patch
+                SELECT c.sha, c.message, c.authored_at AS date, cf.path, '' AS patch
                 FROM commits c
                 JOIN commit_files cf ON c.sha = cf.commit_sha AND c.snapshot_id = cf.snapshot_id
-                LEFT JOIN files f ON f.snapshot_id = c.snapshot_id AND f.path = cf.path
                 WHERE c.snapshot_id = %s AND (
                     cf.path LIKE '%%package.json' OR
                     cf.path LIKE '%%pyproject.toml' OR
