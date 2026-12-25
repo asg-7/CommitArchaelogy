@@ -40,3 +40,9 @@ The security control audit is in SECURITY_IMPLEMENTATION_AUDIT.md. DNS checks do
 The linked Vercel frontend project has no production environment variables configured. In particular API_ORIGIN is absent, so the hosted frontend cannot be assumed to use the Python indexing and investigation service. The GitHub REST fallback has limited static evidence and cannot replace historical ingestion. A separately hosted backend, PostgreSQL and a configured API_ORIGIN are needed for full production functionality. The deployment must be verified against that service before claiming the full product is live.
 
 Fresh public indexing of the requested three repositories, CPU-throttled profiling and an equivalent before/after trace remain unverified. Existing cached demo tests do not establish fresh indexing success. Legacy browser failures remain visible and their assertions were not weakened.
+
+## Deployment verification
+
+The linked Vercel frontend was deployed to production successfully. The production alias is https://frontend-roan-phi-37.vercel.app. A production request returned the homepage, and the encode/httpx architecture endpoint returned 60 components and 41 connections. Its introduction endpoint returned README-sourced content.
+
+The deployment contains the Next.js frontend and its limited GitHub fallback. The Python API and PostgreSQL were not deployed by this project. Full backend investigations and fresh indexed snapshots remain unverified in production. No production environment variables were changed.
