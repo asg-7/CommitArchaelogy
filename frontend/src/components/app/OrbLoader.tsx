@@ -135,7 +135,7 @@ export function OrbLoader({
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#0B0B0D",
+        backgroundColor: "var(--soil-0)",
         opacity: expandingActive ? 0 : 1,
         transition: backdropTransition,
         pointerEvents: isExpanding ? "none" : "auto",
@@ -194,7 +194,7 @@ export function OrbLoader({
             state={stage as OrbState}
             size={64}
             theme="dark"
-            color="#C4B5FD"
+            color="var(--accent-graph)"
             aria-label={`${label} (${owner}/${repo})`}
           />
         </div>
@@ -249,7 +249,7 @@ export function OrbLoader({
                   height: "6px",
                   borderRadius: "9999px",
                   backgroundColor: isActive
-                    ? "#A78BFA"
+                    ? "var(--accent-graph)"
                     : isDone
                     ? "rgba(167, 139, 250, 0.45)"
                     : "rgba(156, 163, 175, 0.22)",

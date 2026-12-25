@@ -49,3 +49,11 @@ ruff check src tests evals
 mypy src
 cd frontend && npx playwright test
 ```
+
+## Hardening and investigations
+
+The repository graph opens with a contextual inspector for historical context and change investigation. A compact introduction appears below the graph and uses the repository README when available.
+
+See [Final hardening report](FINAL_HARDENING_REPORT.md) and [Security implementation audit](SECURITY_IMPLEMENTATION_AUDIT.md) for verification results and remaining limitations. Snapshot-scoped historical manifests are captured during new indexing. Older snapshots may require reindexing to support dependency upgrade history.
+
+For a full hosted installation, run the Python API and worker with PostgreSQL and configure the frontend API_ORIGIN to the trusted backend origin. Without it the frontend uses a limited GitHub REST fallback. The local staging check is available with `python scripts/verify_local_staging.py` after building the frontend.

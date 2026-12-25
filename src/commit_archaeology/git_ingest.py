@@ -121,7 +121,13 @@ def validate_and_canonicalize_github_url(raw_url: str) -> CanonicalRepoUrl:
         else:
             candidate = f"https://{candidate}"
 
-    parsed = urlparse(candidate)
+    if any(ch in candidate for ch in ("\\", "?", "#", "%")):
+        raise UrlValidationError("invalid_url", "Invalid repository URL.", "Use a direct GitHub repository URL.")
+    try:
+        parsed = urlparse(candidate)
+        _ = parsed.port
+    except ValueError as exc:
+        raise UrlValidationError("invalid_url", "Invalid repository URL.", "Check the URL authority.") from exc
     if parsed.scheme.lower() != "https":
         raise UrlValidationError(
             "invalid_url",
@@ -202,7 +208,7 @@ def validate_and_canonicalize_github_url(raw_url: str) -> CanonicalRepoUrl:
 
 def resolve_and_verify_github_dns(host: str = "github.com") -> list[str]:
     """Resolve host once and reject any private, loopback, or link-local IP (anti-DNS-rebinding)."""
-    if host.lower() != "github.com":
+    if host.lower() not in ("github.com", "api.github.com"):
         raise UrlValidationError(
             "unsupported_host",
             f'Host "{host}" is not supported. Only public github.com repositories can be indexed.',
@@ -231,7 +237,9 @@ def resolve_and_verify_github_dns(host: str = "github.com") -> list[str]:
 
 def build_git_env(empty_home: Path) -> dict[str, str]:
     """Build hardened Git environment variables per D-02a."""
-    env = os.environ.copy()
+    env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "WINDIR", "TEMP", "TMP") if key in os.environ}
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_CONFIG_SYSTEM"] = os.devnull
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_LFS_SKIP_SMUDGE"] = "1"
     env["GIT_ALLOW_PROTOCOL"] = "https"
@@ -250,6 +258,7 @@ def build_git_config_args(empty_hooks_dir: Path) -> list[str]:
         "-c", "protocol.allow=never",
         "-c", "protocol.https.allow=always",
         "-c", "transfer.fsckObjects=true",
+        "-c", "http.followRedirects=false",
     ]
 
 
@@ -345,7 +354,7 @@ def list_tree_entries(repo_dir: Path, commit_sha: str, empty_dir: Path) -> list[
     """List all entries in commit tree using `git ls-tree -r -z` without checkout or blob fetches."""
     res = run_hardened_git(
         repo_dir,
-        ["ls-tree", "-r", "-z", commit_sha],
+        ["ls-tree", "-r", "-z", "-l", commit_sha],
         empty_dir,
         text=False,
     )

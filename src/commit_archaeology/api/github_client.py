@@ -24,28 +24,21 @@ def fetch_github_repo_metadata(
     client: httpx.Client | None = None,
 ) -> GitHubRepoMeta:
     """Validate public GitHub repo existence, default branch, and HEAD SHA without following off-host redirects."""
-    resolve_and_verify_github_dns("github.com")
+    resolve_and_verify_github_dns("api.github.com")
 
     headers = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "CommitArchaeology/0.1",
     }
     own_client = client is None
-    http = client or httpx.Client(timeout=10.0, follow_redirects=False)
+    http = client or httpx.Client(timeout=10.0, follow_redirects=False, trust_env=False)
     try:
         repo_api = f"https://api.github.com/repos/{canon.owner}/{canon.repo}"
-        resp = http.get(repo_api, headers=headers)
+        resp = http.get(repo_api, headers=headers, follow_redirects=False)
 
-        if resp.status_code in (301, 302, 307, 308):
-            loc = resp.headers.get("location", "")
-            if not loc.startswith("https://api.github.com/"):
-                raise ApiError(
-                    400,
-                    "unsupported_host",
-                    "Redirected outside GitHub API host.",
-                    "Only direct github.com repositories are allowed.",
-                )
-            resp = http.get(loc, headers=headers)
+        if 300 <= resp.status_code < 400:
+            raise ApiError(400, "unsupported_host", "Repository redirects are not followed.",
+                           "Submit the canonical public GitHub repository URL.")
 
         if resp.status_code in (403, 429):
             retry_after = resp.headers.get("retry-after", "60")
@@ -96,7 +89,7 @@ def fetch_github_repo_metadata(
 
         branch_resp = http.get(
             f"https://api.github.com/repos/{canon.owner}/{canon.repo}/branches/{default_branch}",
-            headers=headers,
+            headers=headers, follow_redirects=False,
         )
         if branch_resp.status_code == 200:
             bdata = branch_resp.json()
@@ -104,7 +97,7 @@ def fetch_github_repo_metadata(
         else:
             commits_resp = http.get(
                 f"https://api.github.com/repos/{canon.owner}/{canon.repo}/commits/{default_branch}",
-                headers=headers,
+                headers=headers, follow_redirects=False,
             )
             if commits_resp.status_code != 200:
                 raise ApiError(

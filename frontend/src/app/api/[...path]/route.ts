@@ -8,6 +8,50 @@ const DEMO_DATA = demoDataRaw as DemoBundle;
 const API_ORIGIN = process.env.API_ORIGIN || "";
 
 const LIVE_CACHE = new Map<string, any>();
+function safeRepositoryPath(path: string): boolean {
+  const parts = path.split("/");
+  const name = parts[parts.length - 1].toLowerCase();
+  return Boolean(path) && !/[\\\x00-\x1f\x7f]/.test(path) &&
+    parts.every(p => p !== "" && p !== "." && p !== "..") &&
+    !parts.some(p => [".git", "node_modules", ".aws", ".ssh"].includes(p.toLowerCase())) &&
+    ![".env", ".envrc", ".npmrc", ".pypirc", ".netrc", "credentials.json", "secrets.json"].includes(name) &&
+    !name.startsWith(".env.") && !/^id_(rsa|ed25519|ecdsa|dsa)/.test(name) &&
+    !/\.(pem|key|p12|pfx|jks|keystore)$/.test(name);
+}
+
+async function githubFetch(url: string, options: RequestInit = {}): Promise<Response> {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || !["api.github.com", "raw.githubusercontent.com"].includes(parsed.hostname) ||
+      parsed.username || parsed.password || parsed.port) throw new Error("Invalid GitHub destination");
+  return fetch(url, { ...options, redirect: "error", cache: "no-store", signal: options.signal || AbortSignal.timeout(8000) });
+}
+
+async function readLimitedText(response: Response, maxBytes: number): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) throw new Error("GitHub response exceeds the size limit");
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+function rawRepositoryUrl(owner: string, repo: string, sha: string, path: string): string {
+  if (!/^[A-Za-z0-9._-]+$/.test(owner) || !/^[A-Za-z0-9._-]+$/.test(repo) ||
+      !/^[a-f0-9]{40}$/i.test(sha) || !safeRepositoryPath(path)) throw new Error("Invalid repository path");
+  return "https://raw.githubusercontent.com/" + [owner, repo, sha, ...path.split("/")].map(encodeURIComponent).join("/");
+}
+
 const REMOVAL_LOG: Array<{ request_id: string; canonical_name: string; reason: string }> = [];
 
 function errJson(status: number, code: string, message: string, hint: string) {
@@ -91,6 +135,7 @@ function findDemoKey(identifier: string): string | null {
 }
 
 async function fetchLiveGitHubFallback(owner: string, repo: string) {
+  if (![owner, repo].every(s => /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(s))) return { error: 400 as const };
   const key = `${owner}/${repo}`.toLowerCase();
   if (LIVE_CACHE.has(key)) return LIVE_CACHE.get(key);
 
@@ -98,31 +143,32 @@ async function fetchLiveGitHubFallback(owner: string, repo: string) {
     Accept: "application/vnd.github+json",
     "User-Agent": "CommitArchaeology-Web",
   };
-  const rResp = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers: ghHeaders });
+  const rResp = await githubFetch(`https://api.github.com/repos/${owner}/${repo}`, { headers: ghHeaders });
   if (rResp.status === 404 || rResp.status === 401) {
     return { error: 404 as const };
   }
   if (!rResp.ok) {
     return { error: 503 as const };
   }
-  const rData = await rResp.json();
+  const rData = JSON.parse(await readLimitedText(rResp, 1_000_000));
   if (rData.private) return { error: 404 as const };
   const branch = rData.default_branch || "main";
 
   const [cResp, tResp] = await Promise.all([
-    fetch(`https://api.github.com/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=30`, {
+    githubFetch(`https://api.github.com/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=30`, {
       headers: ghHeaders,
     }),
-    fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`, {
+    githubFetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`, {
       headers: ghHeaders,
     }),
   ]);
-  const commitsRaw = cResp.ok ? await cResp.json() : [];
-  const treeRaw = tResp.ok ? await tResp.json() : { tree: [] };
-  const headSha = commitsRaw?.[0]?.sha || "0".repeat(40);
+  const commitsRaw = cResp.ok ? JSON.parse(await readLimitedText(cResp, 2_000_000)) : [];
+  const treeRaw = tResp.ok ? JSON.parse(await readLimitedText(tResp, 8_000_000)) : { tree: [] };
+  const headSha = commitsRaw?.[0]?.sha;
+  if (typeof headSha !== "string" || !/^[a-f0-9]{40}$/i.test(headSha)) return { error: 503 as const };
 
   const treeItems = (treeRaw.tree || [])
-    .filter((t: any) => t.type === "blob")
+    .filter((t: any) => t.type === "blob" && safeRepositoryPath(String(t.path || "")))
     .slice(0, 500)
     .map((t: any, idx: number) => {
       const p = String(t.path || "");
@@ -174,10 +220,10 @@ async function fetchLiveGitHubFallback(owner: string, repo: string) {
   await Promise.all(
     codeFiles.map(async (f: any) => {
       try {
-        const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(headSha)}/${f.path}`;
-        const resp = await fetch(rawUrl, { signal: AbortSignal.timeout(5000) });
+        const rawUrl = rawRepositoryUrl(owner, repo, headSha, f.path);
+        const resp = await githubFetch(rawUrl, { signal: AbortSignal.timeout(5000) });
         if (!resp.ok) return;
-        const txt = await resp.text();
+        const txt = await readLimitedText(resp, 180_000);
         fileContents[f.path] = txt.slice(0, 45_000);
         f.line_count = txt.split(/\r?\n/).length;
       } catch {
@@ -277,7 +323,7 @@ async function fetchLiveGitHubFallback(owner: string, repo: string) {
           target_node_type: "file",
           target_node_id: target.id,
           target_label: target.path,
-          edge_type: f.is_test && !target.is_test ? "tested_by" : "imports",
+          edge_type: "imports",
           evidence_type: "live_import_parse",
           source_path: f.path,
           source_line_start: lineNo,
@@ -470,6 +516,7 @@ async function fetchLiveGitHubFallback(owner: string, repo: string) {
     },
     is_live_github_fallback: true,
   };
+  if (LIVE_CACHE.size >= 20) LIVE_CACHE.delete(LIVE_CACHE.keys().next().value!);
   LIVE_CACHE.set(key, bundle);
   return bundle;
 }
@@ -687,9 +734,9 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
       let content: string | null = bundle.file_contents?.[fpath] ?? null;
       if (content === null && bundle.is_live_github_fallback) {
         try {
-          const rawUrl = `https://raw.githubusercontent.com/${bundle.detail.repository.owner}/${bundle.detail.repository.name}/${bundle.detail.snapshot.commit_sha}/${fpath}`;
-          const r = await fetch(rawUrl);
-          if (r.ok) content = (await r.text()).slice(0, 40_000);
+          const rawUrl = rawRepositoryUrl(bundle.detail.repository.owner, bundle.detail.repository.name, bundle.detail.snapshot.commit_sha, fpath);
+          const r = await githubFetch(rawUrl);
+          if (r.ok) content = (await readLimitedText(r, 1_000_000)).slice(0, 40_000);
         } catch {
           content = null;
         }
@@ -867,8 +914,8 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
 
       const fetchRawFile = async (filePath: string): Promise<string | null> => {
         try {
-          const url = `https://raw.githubusercontent.com/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/${encodeURIComponent(sha)}/${filePath}`;
-          const resp = await fetch(url, { signal: AbortSignal.timeout(4000) });
+          const url = rawRepositoryUrl(repoOwner, repoName, sha, filePath);
+          const resp = await githubFetch(url, { signal: AbortSignal.timeout(4000) });
           if (!resp.ok) return null;
           return (await resp.text()).slice(0, 60_000);
         } catch {
@@ -997,14 +1044,8 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
         direct_dependants: direct.slice(0, 20),
         transitive_dependants: [],
         test_candidates: tests,
-        recent_commits: (bundle.commits || []).slice(0, 5).map((c: any) => ({
-          sha: c.sha,
-          author_name: c.author_name,
-          authored_at: c.authored_at,
-          message: c.message,
-          path: target,
-          change_type: "modified",
-        })),
+        // The fallback has no commit-to-file mapping, so it cannot attribute commits to this target.
+        recent_commits: [],
         unresolved_edges: unresolved,
         suggested_manual_checks: [
           `Inspect ${direct.length} direct static dependant(s) found for ${target}.`,

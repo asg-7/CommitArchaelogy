@@ -133,7 +133,8 @@ def is_secret_path(path: str) -> bool:
     """Detect common credential and secret filenames."""
     base = posixpath.basename(path)
     lower = base.lower()
-    if lower in SECRET_FILENAMES or lower.startswith(".env."):
+    if (lower in SECRET_FILENAMES or lower.startswith((".env.", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"))
+        or lower == ".envrc" or path.lower().endswith((".aws/credentials", ".docker/config.json"))):
         return True
     if any(lower.endswith(sfx) for sfx in SECRET_SUFFIXES):
         return True

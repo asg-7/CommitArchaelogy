@@ -87,7 +87,7 @@ def resolve_repository_and_snapshot(
                     "index_failed",
                     (
                         f'Indexing failed during stage "{snap["error_stage"] or "unknown"}": '
-                        f'{snap["error_message"] or "error"}.'
+                        f"{snap['error_message'] or 'error'}."
                     ),
                     "Review the failed stage details and retry via POST /api/repositories/{id}/refresh.",
                 )
@@ -502,7 +502,7 @@ def query_architecture_graph(
         group = parts[0] if len(parts) > 1 else "root"
         base_name = parts[-1]
         comp_name = base_name.rsplit(".", 1)[0] if "." in base_name else base_name
-        comp = {
+        comp: dict[str, Any] = {
             "id": str(f["id"]),
             "name": comp_name,
             "file_name": base_name,
@@ -520,17 +520,34 @@ def query_architecture_graph(
     seen_pairs: set[tuple[str, str, str]] = set()
     degree: dict[str, int] = {}
 
+    unresolved: dict[str, int] = {}
+    incoming_counts: dict[str, int] = {}
+    outgoing_counts: dict[str, int] = {}
     for e in raw_edges:
+        if e["resolution_status"] == "unresolved":
+            path = str(e["source_path"])
+            unresolved[path] = unresolved.get(path, 0) + 1
+            continue
         sid = str(e["source_node_id"])
         tid = str(e["target_node_id"])
-        src_comp = file_by_path.get(str(e["source_path"])) or file_by_id.get(sid) or file_by_id.get(symbol_to_file.get(sid, ""))
-        tgt_comp = file_by_id.get(tid) or file_by_id.get(symbol_to_file.get(tid, "")) or file_by_path.get(str(e["target_label"]))
+        src_comp = (
+            file_by_path.get(str(e["source_path"]))
+            or file_by_id.get(sid)
+            or file_by_id.get(symbol_to_file.get(sid, ""))
+        )
+        tgt_comp = (
+            file_by_id.get(tid)
+            or file_by_id.get(symbol_to_file.get(tid, ""))
+            or file_by_path.get(str(e["target_label"]))
+        )
         if not src_comp or not tgt_comp or src_comp["id"] == tgt_comp["id"]:
             continue
         pair = (src_comp["id"], tgt_comp["id"], str(e["edge_type"]))
         if pair in seen_pairs:
             continue
         seen_pairs.add(pair)
+        outgoing_counts[src_comp["id"]] = outgoing_counts.get(src_comp["id"], 0) + 1
+        incoming_counts[tgt_comp["id"]] = incoming_counts.get(tgt_comp["id"], 0) + 1
         degree[src_comp["id"]] = degree.get(src_comp["id"], 0) + 1
         degree[tgt_comp["id"]] = degree.get(tgt_comp["id"], 0) + 1
         connections.append(
@@ -549,6 +566,44 @@ def query_architecture_graph(
             }
         )
 
+    def entry_reason(path: str) -> str | None:
+        name = path.rsplit("/", 1)[-1].lower()
+        if name in {
+            "main.py",
+            "__main__.py",
+            "cli.py",
+            "app.py",
+            "main.ts",
+            "main.tsx",
+            "index.ts",
+            "index.tsx",
+            "page.tsx",
+            "route.ts",
+            "server.ts",
+            "server.js",
+        }:
+            return "Conventional entry filename"
+        return None
+
+    for comp in file_by_id.values():
+        cid = comp["id"]
+        comp["in_degree"] = incoming_counts.get(cid, 0)
+        comp["out_degree"] = outgoing_counts.get(cid, 0)
+        comp["unresolved_count"] = unresolved.get(comp["path"], 0)
+        comp["entry_reason"] = entry_reason(comp["path"])
+        comp["connectivity_status"] = (
+            "connected"
+            if degree.get(cid, 0)
+            else "entry_point"
+            if comp["entry_reason"]
+            else "unresolved_only"
+            if comp["unresolved_count"]
+            else "isolated"
+        )
+        comp["isolation_reason"] = (
+            None if degree.get(cid, 0) else "No supported static relationship was found in this snapshot."
+        )
+
     groups_map: dict[str, dict[str, Any]] = {}
     for comp in file_by_id.values():
         gname = comp["group"]
@@ -565,20 +620,15 @@ def query_architecture_graph(
         key=lambda c: (-degree.get(c["id"], 0), c["path"]),
     )
     entry_points = [
-        {
-            "file": c["file_name"],
-            "path": c["path"],
-            "role": f"{c['group']} module ({degree.get(c['id'], 0)} connections)",
-        }
-        for c in ranked[:5]
-    ]
+        {"file": c["file_name"], "path": c["path"], "role": c["entry_reason"]} for c in ranked if c["entry_reason"]
+    ][:10]
     langs = sorted({c["language"] for c in file_by_id.values() if c["language"] != "unknown"})
     lang_str = ", ".join(langs[:3]) if langs else "source"
     entry_names = ", ".join(ep["file"] for ep in entry_points[:3]) or "core modules"
     summary_text = (
         f"{owner}/{repo_name} is a {lang_str} codebase organized into "
         f"{len(groups_map)} module groups and {len(file_by_id)} parsed components. "
-        f"Execution and data flow center around {entry_names}, connected by "
+        f"Possible entry points include {entry_names}. The map contains "
         f"{len(connections)} statically extracted relationships."
     )
 
@@ -684,9 +734,7 @@ def compute_impact_analysis(
                         unresolved_edges.append(dict(e))
                     continue
 
-                if e["edge_type"] in ("tested_by", "possible_test_for") and (
-                    str(e["source_node_id"]) in target_ids
-                ):
+                if e["edge_type"] in ("tested_by", "possible_test_for") and (str(e["source_node_id"]) in target_ids):
                     test_candidates.append(
                         {
                             "test_path": e["target_label"],
@@ -745,9 +793,7 @@ def compute_impact_analysis(
                 for r in crows
             ]
 
-        checks = [
-            f"Inspect {len(direct_dependants)} direct dependant(s) for signature or import compatibility."
-        ]
+        checks = [f"Inspect {len(direct_dependants)} direct dependant(s) for signature or import compatibility."]
         if test_candidates:
             checks.append(
                 f"Run or review {len(test_candidates)} linked test candidate(s) (heuristic static association)."
@@ -887,8 +933,7 @@ def compute_signals(db_url: str, snapshot_id: uuid.UUID, commit_sha: str) -> dic
                     "definition": "Distinct commits and total lines added/deleted per file path.",
                     "window": f"Up to last {window_n} indexed commits.",
                     "limitations": (
-                        "Frequent edits can reflect active feature work or normal config updates, "
-                        "not poor quality."
+                        "Frequent edits can reflect active feature work or normal config updates, not poor quality."
                     ),
                     "rows": [dict(r) for r in churn_rows],
                 },
@@ -902,8 +947,7 @@ def compute_signals(db_url: str, snapshot_id: uuid.UUID, commit_sha: str) -> dic
                     "definition": "Non-test parsed files with no heuristic tested_by or possible_test_for edge.",
                     "window": f"Snapshot {commit_sha[:8]}.",
                     "limitations": (
-                        "Integration or end-to-end tests that do not import a module directly "
-                        "will not appear here."
+                        "Integration or end-to-end tests that do not import a module directly will not appear here."
                     ),
                     "rows": [dict(r) for r in untested_rows],
                 },
@@ -911,8 +955,7 @@ def compute_signals(db_url: str, snapshot_id: uuid.UUID, commit_sha: str) -> dic
                     "definition": "Files touched by commits whose message indicates a revert.",
                     "window": f"Up to last {window_n} indexed commits.",
                     "limitations": (
-                        "Heuristic match on commit messages; manual reverts without "
-                        "'revert' in the message are missed."
+                        "Heuristic match on commit messages; manual reverts without 'revert' in the message are missed."
                     ),
                     "rows": [dict(r) for r in revert_rows],
                 },

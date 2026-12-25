@@ -50,9 +50,7 @@ def test_ingest_pull_requests_success_and_etag_cursor() -> None:
             "created_at": "2026-09-30T10:00:00Z",
         }
     ]
-    client = _make_mock_client(
-        [httpx.Response(200, json=payload, headers={"etag": 'W/"abc123"'})]
-    )
+    client = _make_mock_client([httpx.Response(200, json=payload, headers={"etag": 'W/"abc123"'})])
     res = ingest_pull_requests(conn, repo_id, "owner", "repo", client=client)
     assert res["status"] == "success"
     assert res["ingested"] == 1
@@ -97,9 +95,7 @@ def test_ingest_issues_filters_out_pull_requests() -> None:
             "created_at": "2026-10-02T00:00:00Z",
         },
     ]
-    client = _make_mock_client(
-        [httpx.Response(200, json=payload, headers={"etag": 'W/"iss1"'})]
-    )
+    client = _make_mock_client([httpx.Response(200, json=payload, headers={"etag": 'W/"iss1"'})])
     res = ingest_issues(conn, repo_id, "owner", "repo", client=client)
     assert res["status"] == "success"
     assert res["ingested"] == 1
@@ -112,9 +108,7 @@ def test_ingest_releases_success_and_304() -> None:
         {"tag_name": "v1.0.0", "published_at": "2026-09-01T00:00:00Z"},
         {"tag_name": "v1.1.0", "published_at": "2026-10-01T00:00:00Z"},
     ]
-    client = _make_mock_client(
-        [httpx.Response(200, json=payload, headers={"etag": '"rel-etag"'})]
-    )
+    client = _make_mock_client([httpx.Response(200, json=payload, headers={"etag": '"rel-etag"'})])
     res = ingest_releases(conn, repo_id, "owner", "repo", client=client)
     assert res["status"] == "success"
     assert res["ingested"] == 2
@@ -128,7 +122,9 @@ def test_ingest_releases_success_and_304() -> None:
 
 def test_ingest_helpers_and_aggregate() -> None:
     repo_id = str(uuid.uuid4())
-    conn = _make_mock_conn({"repo_id": repo_id, "pr_cursor": "p1", "issue_cursor": None, "release_cursor": None, "updated_at": None})
+    conn = _make_mock_conn(
+        {"repo_id": repo_id, "pr_cursor": "p1", "issue_cursor": None, "release_cursor": None, "updated_at": None}
+    )
     state = get_ingest_state(conn, repo_id)
     assert state is not None
     assert state["pr_cursor"] == "p1"

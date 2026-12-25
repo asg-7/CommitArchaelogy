@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -13,7 +13,7 @@ from commit_archaeology.verdicts.liveness import (
     is_bot_login,
 )
 
-NOW = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 
 
 def _days_ago(days: float) -> str:
@@ -76,7 +76,14 @@ def test_extract_signals_all_fields() -> None:
         ],
         pull_requests=[
             {"number": 1, "state": "open", "merged": False, "author_login": "dave", "created_at": _days_ago(10)},
-            {"number": 2, "state": "closed", "merged": True, "merged_at": _days_ago(12), "author_login": "alice", "created_at": _days_ago(15)},
+            {
+                "number": 2,
+                "state": "closed",
+                "merged": True,
+                "merged_at": _days_ago(12),
+                "author_login": "alice",
+                "created_at": _days_ago(15),
+            },
         ],
         issues=[
             {"number": 10, "state": "open", "author_login": "eve", "created_at": _days_ago(14)},
@@ -112,26 +119,98 @@ def test_extract_signals_all_fields() -> None:
 
 
 EVAL_CASES: list[tuple[str, dict, str]] = [
-    ("01_archived_recent_commits", {"archived": True, "commits": [{"author_login": "a", "committed_at": _days_ago(1)}]}, "DEAD"),
+    (
+        "01_archived_recent_commits",
+        {"archived": True, "commits": [{"author_login": "a", "committed_at": _days_ago(1)}]},
+        "DEAD",
+    ),
     ("02_archived_no_data", {"archived": True}, "DEAD"),
     ("03_empty_repo", {}, "INSUFFICIENT_DATA"),
-    ("04_only_bot_commits", {"commits": [{"author_login": "dependabot[bot]", "committed_at": _days_ago(2)}]}, "INSUFFICIENT_DATA"),
-    ("05_active_daily_commits", {"commits": [{"author_login": "a", "committed_at": _days_ago(1)}, {"author_login": "b", "committed_at": _days_ago(3)}]}, "ACTIVE"),
+    (
+        "04_only_bot_commits",
+        {"commits": [{"author_login": "dependabot[bot]", "committed_at": _days_ago(2)}]},
+        "INSUFFICIENT_DATA",
+    ),
+    (
+        "05_active_daily_commits",
+        {
+            "commits": [
+                {"author_login": "a", "committed_at": _days_ago(1)},
+                {"author_login": "b", "committed_at": _days_ago(3)},
+            ]
+        },
+        "ACTIVE",
+    ),
     ("06_active_commit_30d_edge", {"commits": [{"author_login": "a", "committed_at": _days_ago(30)}]}, "ACTIVE"),
-    ("07_active_merged_pr_only", {"pull_requests": [{"number": 1, "state": "closed", "merged": True, "merged_at": _days_ago(20), "author_login": "a"}]}, "ACTIVE"),
-    ("08_active_despite_bot_noise", {"commits": [{"author_login": "renovate[bot]", "committed_at": _days_ago(1)}, {"author_login": "alice", "committed_at": _days_ago(14)}]}, "ACTIVE"),
+    (
+        "07_active_merged_pr_only",
+        {
+            "pull_requests": [
+                {"number": 1, "state": "closed", "merged": True, "merged_at": _days_ago(20), "author_login": "a"}
+            ]
+        },
+        "ACTIVE",
+    ),
+    (
+        "08_active_despite_bot_noise",
+        {
+            "commits": [
+                {"author_login": "renovate[bot]", "committed_at": _days_ago(1)},
+                {"author_login": "alice", "committed_at": _days_ago(14)},
+            ]
+        },
+        "ACTIVE",
+    ),
     ("09_slowing_45d_commit", {"commits": [{"author_login": "a", "committed_at": _days_ago(45)}]}, "SLOWING"),
     ("10_slowing_89d_commit", {"commits": [{"author_login": "a", "committed_at": _days_ago(89)}]}, "SLOWING"),
-    ("11_slowing_merged_pr_100d", {"pull_requests": [{"number": 1, "state": "closed", "merged": True, "merged_at": _days_ago(100), "author_login": "a"}]}, "SLOWING"),
-    ("12_slowing_recent_bot_old_human", {"commits": [{"author_login": "github-actions[bot]", "committed_at": _days_ago(1)}, {"author_login": "human", "committed_at": _days_ago(60)}]}, "SLOWING"),
+    (
+        "11_slowing_merged_pr_100d",
+        {
+            "pull_requests": [
+                {"number": 1, "state": "closed", "merged": True, "merged_at": _days_ago(100), "author_login": "a"}
+            ]
+        },
+        "SLOWING",
+    ),
+    (
+        "12_slowing_recent_bot_old_human",
+        {
+            "commits": [
+                {"author_login": "github-actions[bot]", "committed_at": _days_ago(1)},
+                {"author_login": "human", "committed_at": _days_ago(60)},
+            ]
+        },
+        "SLOWING",
+    ),
     ("13_stale_150d_commit", {"commits": [{"author_login": "a", "committed_at": _days_ago(150)}]}, "STALE"),
     ("14_stale_300d_commit", {"commits": [{"author_login": "a", "committed_at": _days_ago(300)}]}, "STALE"),
     ("15_stale_365d_edge", {"commits": [{"author_login": "a", "committed_at": _days_ago(365)}]}, "STALE"),
     ("16_stale_release_only_200d", {"releases": [{"tag": "v1.0", "published_at": _days_ago(200)}]}, "STALE"),
     ("17_dead_400d_commit", {"commits": [{"author_login": "a", "committed_at": _days_ago(400)}]}, "DEAD"),
-    ("18_dead_800d_commit_bot_today", {"commits": [{"author_login": "snyk-bot", "committed_at": _days_ago(0)}, {"author_login": "a", "committed_at": _days_ago(800)}]}, "DEAD"),
-    ("19_dead_old_pr_only", {"pull_requests": [{"number": 1, "state": "closed", "merged": True, "merged_at": _days_ago(500), "author_login": "a"}]}, "DEAD"),
-    ("20_open_issues_only_no_activity", {"issues": [{"number": 1, "state": "open", "author_login": "a", "created_at": _days_ago(10)}]}, "INSUFFICIENT_DATA"),
+    (
+        "18_dead_800d_commit_bot_today",
+        {
+            "commits": [
+                {"author_login": "snyk-bot", "committed_at": _days_ago(0)},
+                {"author_login": "a", "committed_at": _days_ago(800)},
+            ]
+        },
+        "DEAD",
+    ),
+    (
+        "19_dead_old_pr_only",
+        {
+            "pull_requests": [
+                {"number": 1, "state": "closed", "merged": True, "merged_at": _days_ago(500), "author_login": "a"}
+            ]
+        },
+        "DEAD",
+    ),
+    (
+        "20_open_issues_only_no_activity",
+        {"issues": [{"number": 1, "state": "open", "author_login": "a", "created_at": _days_ago(10)}]},
+        "INSUFFICIENT_DATA",
+    ),
 ]
 
 
@@ -167,7 +246,7 @@ def test_repo_liveness_api_endpoints(tmp_path) -> None:
         "snapshot_sha": "abc123",
         "archived": False,
         "commits": [
-            {"author_login": "alice", "committed_at": datetime.now(timezone.utc).isoformat()},
+            {"author_login": "alice", "committed_at": datetime.now(UTC).isoformat()},
         ],
     }
 

@@ -8,12 +8,10 @@ import { DescentLink } from "@/components/motion/DescentLink";
 import { VoidNebulaCanvas } from "@/components/motion/VoidNebulaCanvas";
 import { RepoInput } from "@/components/ui/RepoInput";
 
+// These snapshots are included in the locally indexed demo bundle.
 const DEMO_REPOS = [
   { owner: "encode", repo: "httpx", tag: "Python · HTTP client" },
-  { owner: "asg-7", repo: "PujoAtlas", tag: "TypeScript · Map & discovery" },
-  { owner: "pmndrs", repo: "zustand", tag: "TypeScript · State management" },
-  { owner: "colinhacks", repo: "zod", tag: "TypeScript · Schema validation" },
-  { owner: "tiangolo", repo: "fastapi", tag: "Python · Web framework" },
+  { owner: "fastapi", repo: "full-stack-fastapi-template", tag: "Python + TypeScript · Full stack" },
 ];
 
 export default function MarketingLanding() {
@@ -30,7 +28,7 @@ export default function MarketingLanding() {
   const demoHref = `/r/${encodeURIComponent(activeDemo.owner)}/${encodeURIComponent(activeDemo.repo)}`;
 
   return (
-    <div style={{ minHeight: "100vh", background: "#050505", color: "var(--bone)" }}>
+    <div style={{ minHeight: "100vh", background: "var(--soil-0)", color: "var(--bone)" }}>
       <MarketingNav />
 
       <section

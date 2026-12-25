@@ -421,6 +421,15 @@ CREATE TABLE IF NOT EXISTS commit_revert (
   PRIMARY KEY (revert_sha, reverted_sha)
 );
 
+-- Snapshot-scoped historical manifest contents. Only indexed, bounded public source data.
+CREATE TABLE IF NOT EXISTS snapshot_manifest_versions (
+  snapshot_id UUID NOT NULL REFERENCES repository_snapshots(id) ON DELETE CASCADE,
+  commit_sha TEXT NOT NULL,
+  path TEXT NOT NULL,
+  content_text TEXT NOT NULL,
+  PRIMARY KEY (snapshot_id, commit_sha, path)
+);
+
 CREATE TABLE IF NOT EXISTS manifest_dep (
   id BIGSERIAL PRIMARY KEY,
   commit_sha TEXT NOT NULL,

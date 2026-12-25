@@ -13,12 +13,15 @@ from __future__ import annotations
 
 import re
 import subprocess
+import tempfile
 import uuid
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import psycopg
+
+from commit_archaeology.git_ingest import build_git_config_args, build_git_env
 
 _SHA_IN_TEXT_RE = re.compile(
     r"(?:reverts\s+commit\s+|this\s+reverts\s+commit\s+)?\b([0-9a-f]{7,40})\b",
@@ -104,6 +107,17 @@ def _line_range_overlap(a: set[int], b: set[int]) -> float:
     return len(a & b) / min(len(a), len(b))
 
 
+def _safe_git(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory(prefix="ca-git-") as tmp:
+        empty = Path(tmp)
+        return subprocess.run(
+            ["git", *build_git_config_args(empty), "--literal-pathspecs", *args[1:]],
+            env=build_git_env(empty),
+            timeout=120,
+            **kwargs,
+        )
+
+
 def _detect_from_git_grep(
     repo_path: Path,
     already_found: set[tuple[str, str]],
@@ -113,8 +127,20 @@ def _detect_from_git_grep(
     if not (repo_path / ".git").exists():
         return []
 
-    res = subprocess.run(
-        ["git", "-C", str(repo_path), "log", "--grep=revert", "-i", "--format=%H"],
+    res = _safe_git(
+        [
+            "git",
+            "-C",
+            str(repo_path),
+            "log",
+            "--no-textconv",
+            "--no-ext-diff",
+            "-n",
+            "5000",
+            "--grep=revert",
+            "-i",
+            "--format=%H",
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -129,8 +155,8 @@ def _detect_from_git_grep(
     for r_sha in revert_shas:
         if r_sha in known_reverts:
             continue
-        diff_res = subprocess.run(
-            ["git", "-C", str(repo_path), "show", "--unified=0", "--format=", r_sha],
+        diff_res = _safe_git(
+            ["git", "-C", str(repo_path), "show", "--no-textconv", "--no-ext-diff", "--unified=0", "--format=", r_sha],
             capture_output=True,
             text=True,
             check=False,
@@ -142,8 +168,23 @@ def _detect_from_git_grep(
             continue
 
         # Look at earlier commits touching the same files.
-        hist_res = subprocess.run(
-            ["git", "-C", str(repo_path), "log", f"{r_sha}^", "-n", "20", "--format=%H", "--", *r_ranges.keys()],
+        hist_res = _safe_git(
+            [
+                "git",
+                "-C",
+                str(repo_path),
+                "log",
+                "--no-textconv",
+                "--no-ext-diff",
+                "-n",
+                "5000",
+                f"{r_sha}^",
+                "-n",
+                "20",
+                "--format=%H",
+                "--",
+                *r_ranges.keys(),
+            ],
             capture_output=True,
             text=True,
             check=False,
@@ -154,8 +195,18 @@ def _detect_from_git_grep(
         for cand_sha in [ln.strip().lower() for ln in hist_res.stdout.splitlines() if ln.strip()]:
             if cand_sha == r_sha:
                 continue
-            cand_diff = subprocess.run(
-                ["git", "-C", str(repo_path), "show", "--unified=0", "--format=", cand_sha],
+            cand_diff = _safe_git(
+                [
+                    "git",
+                    "-C",
+                    str(repo_path),
+                    "show",
+                    "--no-textconv",
+                    "--no-ext-diff",
+                    "--unified=0",
+                    "--format=",
+                    cand_sha,
+                ],
                 capture_output=True,
                 text=True,
                 check=False,

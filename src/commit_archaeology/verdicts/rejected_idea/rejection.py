@@ -11,7 +11,10 @@ _REJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("out_of_scope", re.compile(r"\bout\s+of\s+scope\b|\bnot\s+a\s+goal\b|\bnon-?goal\b", re.IGNORECASE)),
     ("too_complex", re.compile(r"\btoo\s+complex\b|\bmaintenance\s+burden\b|\bnot\s+worth\b", re.IGNORECASE)),
     ("superseded", re.compile(r"\bsuperseded\b|\breplaced\s+by\b|\bduplicate\s+of\b", re.IGNORECASE)),
-    ("closed_unmerged", re.compile(r"\bclosing\s+without\s+merg|\bclosing\s+this\b|\bcannot\s+accept\b", re.IGNORECASE)),
+    (
+        "closed_unmerged",
+        re.compile(r"\bclosing\s+without\s+merg|\bclosing\s+this\b|\bcannot\s+accept\b", re.IGNORECASE),
+    ),
 )
 
 _REVERT_PATTERN = re.compile(r"\brevert(?:ed|s|ing)?\b|\broll(?:ed)?\s*back\b", re.IGNORECASE)

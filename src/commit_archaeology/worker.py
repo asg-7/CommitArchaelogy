@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import tempfile
 import threading
@@ -11,6 +12,8 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+import psycopg
 
 from commit_archaeology.config import DEFAULT_PARSER_VERSION, STAGE_TIMEOUT_SEC
 from commit_archaeology.db import connect_db, ensure_schema
@@ -232,6 +235,13 @@ def run_index_job(
                 stage_callback=on_stage,
             )
 
+            # Historical evidence is optional and never blocks the source graph on failure.
+            from commit_archaeology.verdicts.dependency_upgrade.manifest_index import index_manifest_versions
+            try:
+                index_manifest_versions(db_url, report.snapshot_id, dest_dir, empty_dir)
+            except (OSError, RuntimeError, psycopg.Error):
+                logging.getLogger(__name__).warning("Historical manifest capture failed")
+
             with connect_db(db_url) as conn:
                 with conn.transaction():
                     conn.execute(
@@ -276,7 +286,7 @@ def run_index_job(
                     )
             return report
         except Exception as exc:
-            err_msg = str(exc)[:400]
+            err_msg = f"Indexing failed ({type(exc).__name__})."
             if attempt < max_attempts:
                 delay = min(4.0, backoff_base_sec * (2 ** (attempt - 1)))
                 time.sleep(delay)

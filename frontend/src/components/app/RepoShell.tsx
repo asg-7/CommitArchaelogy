@@ -38,7 +38,7 @@ export function RepoShell({
 
   const isReady = status === "ready";
   const statusColor = isReady
-    ? "#4ADE80"
+    ? "var(--verdigris)"
     : status === "partial"
     ? "var(--ochre)"
     : status === "failed"
@@ -47,11 +47,11 @@ export function RepoShell({
   const statusLabel = isReady ? "Indexed" : status || "Indexing";
 
   return (
-    <div style={{ minHeight: "100vh", background: "#09090D", color: "#F3F2F7" }}>
+    <div style={{ minHeight: "100vh", background: "var(--soil-0)", color: "var(--bone)" }}>
       <header
         style={{
           borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-          background: "#0D0C12",
+          background: "var(--soil-1)",
           position: "sticky",
           top: 0,
           zIndex: 40,
@@ -76,7 +76,7 @@ export function RepoShell({
                 alignItems: "center",
                 gap: "8px",
                 fontSize: "0.9375rem",
-                color: "#F3F2F7",
+                color: "var(--bone)",
                 textDecoration: "none",
                 fontWeight: 600,
                 letterSpacing: "-0.01em",
@@ -93,7 +93,7 @@ export function RepoShell({
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  color: "#C4B5FD",
+                  color: "var(--accent-graph)",
                 }}
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -114,7 +114,7 @@ export function RepoShell({
                 fontSize: "0.9rem",
                 letterSpacing: "-0.01em",
                 textDecoration: "none",
-                color: "#E4E3EC",
+                color: "var(--bone)",
                 viewTransitionName: "repo-identity",
               }}
             >
@@ -129,7 +129,7 @@ export function RepoShell({
                   alignItems: "center",
                   gap: "5px",
                   fontSize: "0.78rem",
-                  color: "#A1A0B0",
+                  color: "var(--dust)",
                   padding: "3px 8px",
                   borderRadius: "6px",
                   background: "rgba(255, 255, 255, 0.04)",
@@ -141,11 +141,6 @@ export function RepoShell({
               </span>
             ) : null}
 
-            {commitSha ? (
-              <span className="mono" style={{ fontSize: "0.74rem", color: "#717082" }}>
-                @{commitSha.slice(0, 7)}
-              </span>
-            ) : null}
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -191,7 +186,7 @@ export function RepoShell({
                 background: "rgba(255, 255, 255, 0.04)",
                 border: "1px solid rgba(255, 255, 255, 0.09)",
                 borderRadius: "8px",
-                color: "#9A99AA",
+                color: "var(--dust)",
                 fontSize: "0.8125rem",
                 cursor: "pointer",
               }}
@@ -201,7 +196,7 @@ export function RepoShell({
               <span
                 className="mono"
                 style={{
-                  color: "#717082",
+                  color: "var(--silt)",
                   fontSize: "0.7rem",
                   marginLeft: "10px",
                   padding: "1px 5px",
@@ -213,26 +208,17 @@ export function RepoShell({
               </span>
             </button>
 
-            <Link
-              href="/limits"
-              aria-label="Analysis scope and limitations"
-              title="Analysis scope and limitations"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                minHeight: "34px",
-                minWidth: "34px",
-                padding: "6px",
-                borderRadius: "8px",
-                background: "rgba(255, 255, 255, 0.04)",
-                border: "1px solid rgba(255, 255, 255, 0.09)",
-                color: "#9A99AA",
-                textDecoration: "none",
-              }}
-            >
-              <Info size={15} strokeWidth={1.6} aria-hidden="true" />
-            </Link>
+            <details style={{ position: "relative" }}>
+              <summary aria-label="Analysis scope and snapshot details" style={{ cursor: "pointer", listStyle: "none", display: "flex", padding: "8px", color: "var(--dust)" }}>
+                <Info size={16} strokeWidth={1.6} />
+              </summary>
+              <div style={{ position: "absolute", right: 0, top: "100%", width: "min(300px, 80vw)", padding: "16px", background: "var(--soil-1)", border: "1px solid var(--line-strong)", borderRadius: "10px", zIndex: 50, color: "var(--dust)", fontSize: "0.85rem" }}>
+                <strong style={{ color: "var(--bone)" }}>Analysis scope</strong>
+                <p>The map shows statically detected code relationships. Runtime wiring may be unresolved.</p>
+                {commitSha && <p>Snapshot <code style={{ overflowWrap: "anywhere" }}>{commitSha}</code> <button type="button" onClick={() => navigator.clipboard?.writeText(commitSha)}>Copy</button></p>}
+                <Link href="/limits" style={{ color: "var(--verdigris)" }}>Read the full limits</Link>
+              </div>
+            </details>
           </div>
         </div>
       </header>

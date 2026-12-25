@@ -352,7 +352,7 @@ def index_local_repository(
                 )
                 continue
 
-            if parsed_count >= max_parsed_files:
+            if parsed_count + partial_count >= max_parsed_files:
                 excluded_count += 1
                 exclusion_counts["file_count_limit"] += 1
                 if "Parsed file limit reached" not in " ".join(partial_reasons):

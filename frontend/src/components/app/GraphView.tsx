@@ -414,7 +414,7 @@ export function GraphView({
             style={{
               border: "1px solid rgba(255, 255, 255, 0.08)",
               background:
-                "radial-gradient(circle at 50% 45%, rgba(167, 139, 250, 0.11) 0%, rgba(17, 24, 39, 0.08) 44%, #0B0B0D 78%)",
+                "radial-gradient(circle at 50% 45%, rgba(167, 139, 250, 0.11) 0%, rgba(17, 24, 39, 0.08) 44%, var(--soil-0) 78%)",
               borderRadius: "10px",
               overflow: "hidden",
             }}
@@ -453,6 +453,8 @@ export function GraphView({
               .ca-gv-pulse-arrow {
                 animation: ca-gv-arrow-illuminate 3.2s linear infinite;
               }
+              html[data-page-hidden="true"] .ca-gv-pulse-beam,
+              html[data-page-hidden="true"] .ca-gv-pulse-arrow { animation-play-state: paused; }
               @media (prefers-reduced-motion: reduce) {
                 .ca-gv-pulse-beam {
                   animation: none !important;
@@ -531,16 +533,16 @@ export function GraphView({
                   e.resolution_status === "heuristic"
                     ? "#FBBF24"
                     : isIncoming
-                    ? "#60A5FA"
+                    ? "var(--edge-incoming)"
                     : isOutgoing
-                    ? "#C084FC"
-                    : "#A78BFA";
+                    ? "var(--edge-outgoing)"
+                    : "var(--accent-graph)";
                 const baseStroke =
                   e.resolution_status === "unresolved"
                     ? "#E5484D"
                     : isSel || isHoveredEdge
                     ? pulseColor
-                    : "#2E2D3E";
+                    : "var(--edge-idle)";
                 const baseDash =
                   e.resolution_status === "direct_static"
                     ? undefined
@@ -573,7 +575,7 @@ export function GraphView({
                       opacity={isSel || isHoveredEdge ? 0.85 : 0.55}
                     />
                     {/* Travelling light pulse strictly from source -> target */}
-                    <path
+                    {(isSel || isHoveredEdge) && <path
                       d={pathD}
                       pathLength={100}
                       fill="none"
@@ -584,13 +586,13 @@ export function GraphView({
                       filter="url(#ca-gv-edge-glow)"
                       className="ca-gv-pulse-beam"
                       style={{ animationDelay: `${delaySec}s` }}
-                    />
+                    />}
                     {e.resolution_status === "unresolved" ? (
                       <circle
                         cx={ax}
                         cy={ay}
                         r={4}
-                        fill="#0B0B0D"
+                        fill="var(--soil-0)"
                         stroke="#E5484D"
                         strokeWidth={1.5}
                       />
@@ -599,7 +601,7 @@ export function GraphView({
                         points="0,-3.5 7,0 0,3.5"
                         fill={pulseColor}
                         transform={`translate(${ax}, ${ay}) rotate(${angleDeg})`}
-                        className="ca-gv-pulse-arrow"
+                        className={isSel || isHoveredEdge ? "ca-gv-pulse-arrow" : undefined}
                         style={{ animationDelay: `${delaySec}s` }}
                       />
                     )}
@@ -621,13 +623,13 @@ export function GraphView({
                     ? "#1D182B"
                     : "#13121A";
                 const stroke = isCenter
-                  ? "#A78BFA"
+                  ? "var(--accent-graph)"
                   : isSel
-                  ? "#C084FC"
+                  ? "var(--edge-outgoing)"
                   : n.node_type === "unresolved"
                   ? "#E5484D"
                   : isHovered
-                  ? "#60A5FA"
+                  ? "var(--edge-incoming)"
                   : "#7C6FA6";
                 const shortLabel =
                   n.label.includes("/") ? n.label.split("/").slice(-2).join("/") : n.label;
@@ -758,7 +760,7 @@ export function GraphView({
                   flexWrap: "wrap",
                   gap: "10px",
                   fontSize: "0.8125rem",
-                  color: "#9A99AA",
+                  color: "var(--dust)",
                 }}
               >
                 <span>{hiddenEdgesCount} more truncated by server depth limit</span>

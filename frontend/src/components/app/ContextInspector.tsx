@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, ExternalLink, FileCode2, GitBranch, History, ShieldAlert, X } from "lucide-react";
+import { ExternalLink, FileCode2, GitBranch, History, ShieldAlert, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 
@@ -24,11 +24,9 @@ interface ContextInspectorProps {
   incoming: ArchitectureConnection[];
   outgoing: ArchitectureConnection[];
   compById: Map<string, ArchitectureComponent>;
-  selectedFileCommit: CommitItem | null;
   commits: CommitItem[];
   isLiveFallback?: boolean;
   roleLabel: string;
-  relativeTime: string;
   activeTab: InspectorTab;
   onChangeTab: (tab: InspectorTab) => void;
   onFocusComponent: (id: string) => void;
@@ -47,11 +45,9 @@ export function ContextInspector({
   incoming,
   outgoing,
   compById,
-  selectedFileCommit,
   commits,
   isLiveFallback,
   roleLabel,
-  relativeTime,
   activeTab,
   onChangeTab,
   onFocusComponent,
@@ -142,7 +138,7 @@ export function ContextInspector({
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    color: "#C4B5FD",
+                    color: "var(--accent-graph)",
                     flexShrink: 0,
                   }}
                 >
@@ -154,7 +150,7 @@ export function ContextInspector({
                       margin: 0,
                       fontSize: "0.95rem",
                       fontWeight: 600,
-                      color: "#F3F2F7",
+                      color: "var(--bone)",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
@@ -162,7 +158,7 @@ export function ContextInspector({
                   >
                     {component.file_name}
                   </h3>
-                  <div style={{ fontSize: "0.75rem", color: "#8E8D9E" }}>{roleLabel}</div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--dust)" }}>{roleLabel}</div>
                 </div>
               </div>
               <button
@@ -175,7 +171,7 @@ export function ContextInspector({
                 style={{
                   background: "transparent",
                   border: 0,
-                  color: "#717082",
+                  color: "var(--silt)",
                   cursor: "pointer",
                   padding: "4px",
                 }}
@@ -184,7 +180,7 @@ export function ContextInspector({
               </button>
             </div>
 
-            <p style={{ margin: 0, fontSize: "0.8rem", lineHeight: 1.5, color: "#A1A0B0" }}>
+            <p style={{ margin: 0, fontSize: "0.8rem", lineHeight: 1.5, color: "var(--dust)" }}>
               Located at <span className="mono" style={{ color: "#D4D3E0" }}>{component.path}</span>.{" "}
               {component.line_count > 0 ? `${component.line_count} lines.` : ""}
             </p>
@@ -210,7 +206,7 @@ export function ContextInspector({
                   textAlign: "left",
                 }}
               >
-                <History size={14} strokeWidth={1.8} style={{ color: "#C4B5FD", flexShrink: 0 }} />
+                <History size={14} strokeWidth={1.8} style={{ color: "var(--accent-graph)", flexShrink: 0 }} />
                 <span>Why does this exist?</span>
               </button>
 
@@ -249,14 +245,14 @@ export function ContextInspector({
                     padding: "1px 7px",
                     borderRadius: "6px",
                     background: "rgba(139, 92, 246, 0.16)",
-                    color: "#C4B5FD",
+                    color: "var(--accent-graph)",
                   }}
                 >
                   {incoming.length}
                 </span>
               </div>
               {incoming.length === 0 ? (
-                <div style={{ fontSize: "0.76rem", color: "#717082" }}>No incoming static edges.</div>
+                <div style={{ fontSize: "0.76rem", color: "var(--silt)" }}>No incoming static edges.</div>
               ) : (
                 <div style={{ display: "grid", gap: "4px" }}>
                   {incoming.slice(0, 8).map((c) => {
@@ -280,7 +276,7 @@ export function ContextInspector({
                           cursor: "pointer",
                         }}
                       >
-                        <span style={{ color: "#60A5FA", fontSize: "0.72rem" }}>↙</span>
+                        <span style={{ color: "var(--edge-incoming)", fontSize: "0.72rem" }}>↙</span>
                         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {src?.file_name || c.source_label}
                         </span>
@@ -288,7 +284,7 @@ export function ContextInspector({
                     );
                   })}
                   {incoming.length > 8 ? (
-                    <div style={{ fontSize: "0.72rem", color: "#717082", paddingLeft: "4px" }}>
+                    <div style={{ fontSize: "0.72rem", color: "var(--silt)", paddingLeft: "4px" }}>
                       +{incoming.length - 8} more callers
                     </div>
                   ) : null}
@@ -307,14 +303,14 @@ export function ContextInspector({
                     padding: "1px 7px",
                     borderRadius: "6px",
                     background: "rgba(139, 92, 246, 0.16)",
-                    color: "#C4B5FD",
+                    color: "var(--accent-graph)",
                   }}
                 >
                   {outgoing.length}
                 </span>
               </div>
               {outgoing.length === 0 ? (
-                <div style={{ fontSize: "0.76rem", color: "#717082" }}>No outgoing static edges.</div>
+                <div style={{ fontSize: "0.76rem", color: "var(--silt)" }}>No outgoing static edges.</div>
               ) : (
                 <div style={{ display: "grid", gap: "4px" }}>
                   {outgoing.slice(0, 8).map((c) => {
@@ -338,7 +334,7 @@ export function ContextInspector({
                           cursor: "pointer",
                         }}
                       >
-                        <span style={{ color: "#C084FC", fontSize: "0.72rem" }}>↗</span>
+                        <span style={{ color: "var(--edge-outgoing)", fontSize: "0.72rem" }}>↗</span>
                         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {tgt?.file_name || c.target_label}
                         </span>
@@ -346,7 +342,7 @@ export function ContextInspector({
                     );
                   })}
                   {outgoing.length > 8 ? (
-                    <div style={{ fontSize: "0.72rem", color: "#717082", paddingLeft: "4px" }}>
+                    <div style={{ fontSize: "0.72rem", color: "var(--silt)", paddingLeft: "4px" }}>
                       +{outgoing.length - 8} more dependencies
                     </div>
                   ) : null}
@@ -354,27 +350,6 @@ export function ContextInspector({
               )}
             </div>
 
-            {/* Last modified */}
-            <div style={{ display: "grid", gap: "6px", paddingTop: "8px", borderTop: "1px solid rgba(255, 255, 255, 0.07)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", color: "#A1A0B0", fontWeight: 600 }}>
-                <Clock size={12} strokeWidth={1.7} />
-                <span>Last modified</span>
-              </div>
-              <div style={{ fontSize: "0.78rem", color: "#D4D3E0" }}>{relativeTime}</div>
-              <div
-                className="mono"
-                style={{
-                  fontSize: "0.73rem",
-                  color: "#8E8D9E",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {(selectedFileCommit?.sha || snapshotSha).slice(0, 7)}
-                {selectedFileCommit?.message ? ` · ${selectedFileCommit.message}` : ""}
-              </div>
-            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -395,7 +370,7 @@ export function ContextInspector({
             borderRadius: "8px",
             background: "rgba(255, 255, 255, 0.06)",
             border: "1px solid rgba(255, 255, 255, 0.1)",
-            color: "#F3F2F7",
+            color: "var(--bone)",
             fontSize: "0.8rem",
             fontWeight: 500,
             textDecoration: "none",
@@ -407,7 +382,7 @@ export function ContextInspector({
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.74rem", paddingInline: "2px" }}>
           <Link
             href={`${basePath}/explore?file=${encodeURIComponent(component.path)}`}
-            style={{ color: "#9A99AA", textDecoration: "none" }}
+            style={{ color: "var(--dust)", textDecoration: "none" }}
           >
             Inspect source
           </Link>

@@ -91,8 +91,8 @@ export function HistoricalContextPanel({
         const commitsPromise = apiFetch<{ items?: CommitItem[] }>(
           `/api/repositories/by-name/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?path=${encodeURIComponent(
             component.path
-          )}&sha=${encodeURIComponent(snapshotSha)}&limit=15`
-        ).catch(() => null);
+          )}&sha=${encodeURIComponent(snapshotSha)}&limit=15&oldest_first=true`
+        );
 
         // Reuse existing rejected-idea endpoint if not live fallback
         const ideaText = (customIdea ?? "").trim() || `Changes or prior attempts involving ${component.file_name}`;
@@ -174,12 +174,12 @@ export function HistoricalContextPanel({
       url: ev.url || null,
       date: ev.date || null,
       state: ev.state || null,
-      excerpt: ev.excerpt || null,
+      excerpt: ev.excerpt?.slice(0, 280) || null,
       path: ev.path || null,
       sha: ev.sha || null,
       number: ev.number ?? null,
       match_reason: ev.reason || null,
-      evidence_class: isComment ? "maintainer_statement" : "historical",
+      evidence_class: isComment && ev.state === "maintainer" ? "maintainer_statement" : "historical",
       confidence: verdict?.verdict === "REJECTED_BEFORE" || verdict?.verdict === "TRIED_AND_REVERTED" ? "confirmed" : "likely",
     };
   });
@@ -357,7 +357,7 @@ export function HistoricalContextPanel({
                   <span style={{ color: "#7D7C8E" }}>· {shortDate(originCommit.authored_at)}</span>
                 </div>
                 <div style={{ fontSize: "0.71rem", color: "#A1A0B0", lineHeight: 1.4 }}>
-                  Earliest change found in indexed history: {originCommit.message}
+                  Earliest change found in indexed history · {originCommit.author_name}: {originCommit.message}
                 </div>
               </div>
             ) : (

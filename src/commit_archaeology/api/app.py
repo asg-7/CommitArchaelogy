@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hmac
+import threading
 import time
 import uuid
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC
 from typing import Any
 
 from fastapi import FastAPI, Header, Query, Request
@@ -17,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from commit_archaeology.api.errors import ApiError, api_error_handler, get_request_id
 from commit_archaeology.api.github_client import GitHubRepoMeta, fetch_github_repo_metadata
+from commit_archaeology.api.introduction import build_repository_introduction
 from commit_archaeology.api.queries import (
     build_overview_payload,
     compute_impact_analysis,
@@ -40,9 +44,17 @@ from commit_archaeology.worker import CloneFn, enqueue_index_job, launch_job_asy
 class RateLimiter:
     def __init__(self) -> None:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
 
     def check(self, key: str, limit_per_min: int) -> None:
+        with self._lock:
+            self._check_locked(key, limit_per_min)
+
+    def _check_locked(self, key: str, limit_per_min: int) -> None:
         now = time.monotonic()
+        if len(self._hits) > 10000:
+            for stale in [k for k, v in self._hits.items() if not v or now - v[-1] > 60]:
+                del self._hits[stale]
         q = self._hits[key]
         while q and now - q[0] > 60.0:
             q.popleft()
@@ -121,6 +133,7 @@ def create_app(
                 request.scope["path"] = new_path
                 request.scope["raw_path"] = new_path.encode("utf-8")
         return await call_next(request)
+
     app.state.settings = cfg
     app.state.limiter = limiter
     app.state.fetch_meta = fetch_meta
@@ -129,7 +142,7 @@ def create_app(
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -139,6 +152,9 @@ def create_app(
         rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         request.state.request_id = rid
         response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["X-Request-ID"] = rid
         return response
 
@@ -194,9 +210,7 @@ def create_app(
     ) -> dict[str, Any]:
         where = "WHERE r.is_demo = TRUE" if demo_only else ""
         with connect_db(cfg.database_url) as conn:
-            total_row = conn.execute(
-                f"SELECT COUNT(*)::int AS cnt FROM repositories r {where}"
-            ).fetchone()
+            total_row = conn.execute(f"SELECT COUNT(*)::int AS cnt FROM repositories r {where}").fetchone()
             total = int(total_row["cnt"]) if total_row else 0
             rows = conn.execute(
                 f"""
@@ -261,7 +275,7 @@ def create_app(
                 headers={"X-Request-ID": rid},
                 content={
                     "code": "index_in_progress",
-                    "message": f'Indexing is already running for {canon.canonical_name} at {meta.head_sha}.',
+                    "message": f"Indexing is already running for {canon.canonical_name} at {meta.head_sha}.",
                     "request_id": rid,
                     "hint": "Poll GET /api/repositories/{id} for stage progress.",
                     **job_info,
@@ -630,6 +644,45 @@ def create_app(
             repo_name=str(repo["name"]),
         )
 
+    @app.get("/api/repositories/{repo_id}/introduction")
+    def get_introduction(
+        repo_id: str,
+        sha: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        repo, snap = resolve_repository_and_snapshot(cfg.database_url, repo_id, sha=sha, require_ready=True)
+        with connect_db(cfg.database_url) as conn:
+            rows = conn.execute(
+                """SELECT path FROM files WHERE snapshot_id = %s AND parse_status IN ('parsed','partial')
+                   ORDER BY path LIMIT 2500""",
+                (snap["id"],),
+            ).fetchall()
+        names = {
+            "main.py",
+            "__main__.py",
+            "cli.py",
+            "app.py",
+            "main.ts",
+            "main.tsx",
+            "index.ts",
+            "index.tsx",
+            "page.tsx",
+            "route.ts",
+            "server.ts",
+            "server.js",
+        }
+        entry_points = [
+            {"file": str(r["path"]).rsplit("/", 1)[-1], "path": str(r["path"]), "role": "Conventional entry filename"}
+            for r in rows
+            if str(r["path"]).rsplit("/", 1)[-1].lower() in names
+        ][:5]
+        return build_repository_introduction(
+            cfg.database_url,
+            snap["id"],
+            owner=str(repo["owner"]),
+            repo_name=str(repo["name"]),
+            entry_points=entry_points,
+        )
+
     @app.get("/api/repositories/{repo_id}/commits")
     def get_commits(
         repo_id: str,
@@ -640,6 +693,7 @@ def create_app(
         sha: str | None = Query(default=None),
         limit: int = Query(default=50, ge=1, le=200),
         offset: int = Query(default=0, ge=0),
+        oldest_first: bool = Query(default=False),
     ) -> dict[str, Any]:
         _repo, snap = resolve_repository_and_snapshot(cfg.database_url, repo_id, sha=sha, require_ready=True)
         clauses = ["c.snapshot_id = %s"]
@@ -656,15 +710,16 @@ def create_app(
         if path:
             clauses.append(
                 "EXISTS (SELECT 1 FROM commit_files cf WHERE cf.commit_id = c.id "
-                "AND (cf.path ILIKE %s OR cf.old_path ILIKE %s))"
+                "AND (cf.path = %s OR cf.old_path = %s))"
             )
-            params.extend([f"%{path}%", f"%{path}%"])
+            params.extend([path, path])
         where_sql = " AND ".join(clauses)
         with connect_db(cfg.database_url) as conn:
             total_r = conn.execute(
                 f"SELECT COUNT(*)::int AS cnt FROM commits c WHERE {where_sql}",
                 params,
             ).fetchone()
+            direction = "ASC" if oldest_first else "DESC"
             rows = conn.execute(
                 f"""
                 SELECT c.id::text AS id, c.sha, c.parent_shas_json, c.author_name, c.author_email,
@@ -683,7 +738,7 @@ def create_app(
                        ) AS files
                 FROM commits c
                 WHERE {where_sql}
-                ORDER BY c.authored_at DESC
+                ORDER BY c.authored_at {direction}, c.sha {direction}
                 LIMIT %s OFFSET %s
                 """,
                 [*params, limit, offset],
@@ -952,7 +1007,7 @@ def create_app(
             return asdict(verdict)
 
         repo, snap = _resolve_repo_for_verdict(
-            payload.get("repo_url"), payload.get("repo_id"), payload.get("sha")
+            payload.get("repo_url"), payload.get("repo_id"), payload.get("snapshot_sha") or payload.get("sha")
         )
         with connect_db(cfg.database_url) as conn:
             commit_rows = conn.execute(
@@ -964,9 +1019,9 @@ def create_app(
                 """,
                 (snap["id"],),
             ).fetchall()
-            prs = query_pull_requests(conn, repo["id"], limit=500)
-            issues = query_issues(conn, repo["id"], limit=500)
-            releases = query_releases(conn, repo["id"], limit=100)
+            prs = query_pull_requests(cfg.database_url, repo["id"], limit=500)
+            issues = query_issues(cfg.database_url, repo["id"], limit=500)
+            releases = query_releases(cfg.database_url, repo["id"], limit=100)
             comments = conn.execute(
                 """
                 SELECT parent_type, parent_number, author_login, author_association, body, created_at
@@ -982,7 +1037,9 @@ def create_app(
                     "sha": r["sha"],
                     "author_name": r["author_name"],
                     "author_email": r["author_email"],
-                    "committed_at": r["authored_at"].isoformat() if hasattr(r["authored_at"], "isoformat") else str(r["authored_at"]),
+                    "committed_at": r["authored_at"].isoformat()
+                    if hasattr(r["authored_at"], "isoformat")
+                    else str(r["authored_at"]),
                     "message": r["message"],
                 }
                 for r in commit_rows
@@ -1034,7 +1091,7 @@ def create_app(
             paths = [str(p) for p in payload.get("paths", [])]
 
         repo, snap = _resolve_repo_for_verdict(
-            payload.get("repo_url"), payload.get("repo_id"), payload.get("sha")
+            payload.get("repo_url"), payload.get("repo_id"), payload.get("snapshot_sha") or payload.get("sha")
         )
         engine = RejectedIdeaEngine()
         with connect_db(cfg.database_url) as conn:
@@ -1056,7 +1113,7 @@ def create_app(
     @app.post("/api/verdicts/dependency-upgrade")
     def dependency_upgrade_verdict(payload: dict[str, Any]) -> dict[str, Any]:
         from dataclasses import asdict
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from commit_archaeology.verdicts.dependency_upgrade.engine import DependencyUpgradeEngine
 
@@ -1075,15 +1132,22 @@ def create_app(
             )
 
         repo, snap = _resolve_repo_for_verdict(
-            payload.get("repo_url"), payload.get("repo_id"), payload.get("sha")
+            payload.get("repo_url"), payload.get("repo_id"), payload.get("snapshot_sha") or payload.get("sha")
         )
         with connect_db(cfg.database_url) as conn:
             engine = DependencyUpgradeEngine(conn)
-            verdict = engine.compute(str(repo["id"]), packages)
+            verdict = engine.compute(
+                str(repo["id"]),
+                packages[:10],
+                snapshot_id=snap["id"],
+                snapshot_sha=snap["commit_sha"],
+                target_version=payload.get("target_version"),
+                repo_url=repo["url"],
+            )
 
         out = asdict(verdict)
         out["snapshot_sha"] = snap["commit_sha"]
-        out["computed_at"] = datetime.now(timezone.utc).isoformat()
+        out["computed_at"] = datetime.now(UTC).isoformat()
         if payload.get("target_version"):
             out.setdefault("caveats", []).append(
                 f"Target version {payload['target_version']} noted; historical bumps are the only signal."
@@ -1174,6 +1238,8 @@ def create_app(
 
     @app.post("/api/repositories/{repo_id}/refresh")
     def refresh_repository(repo_id: str, request: Request) -> JSONResponse:
+        client_ip = request.client.host if request.client else "unknown"
+        limiter.check(f"refresh:{client_ip}", cfg.rate_limit_submit_per_min)
         repo, _snap = resolve_repository_and_snapshot(cfg.database_url, repo_id, require_ready=False)
         try:
             canon = validate_and_canonicalize_github_url(repo["url"])
@@ -1219,11 +1285,11 @@ def create_app(
         repo_id: str,
         x_admin_token: str | None = Header(default=None),
     ) -> dict[str, Any]:
-        if x_admin_token != cfg.admin_token:
+        if not cfg.admin_token or not x_admin_token or not hmac.compare_digest(x_admin_token, cfg.admin_token):
             raise ApiError(
                 403 if x_admin_token else 401,
                 "validation_error",
-                "Invalid value for field \"X-Admin-Token\": admin authorization required.",
+                'Invalid value for field "X-Admin-Token": admin authorization required.',
                 "Provide a valid X-Admin-Token header.",
             )
         repo, _snap = resolve_repository_and_snapshot(cfg.database_url, repo_id, require_ready=False)

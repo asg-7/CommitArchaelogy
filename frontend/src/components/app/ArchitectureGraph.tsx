@@ -24,11 +24,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { ModeSelector } from "@/components/app/ModeSelector";
 import { ContextInspector, type InspectorTab } from "@/components/app/ContextInspector";
 import type { InvestigationHighlight } from "@/components/app/ChangeInvestigationPanel";
 import { StrataTimeline } from "@/components/app/StrataTimeline";
 import {
-  apiFetch,
   type ArchitectureComponent,
   type ArchitectureConnection,
   type ArchitectureResponse,
@@ -53,24 +53,6 @@ interface TreeFolderNode {
 
 const CANVAS_W = 1120;
 const CANVAS_H = 700;
-
-function formatRelativeTime(isoDate?: string): string {
-  if (!isoDate) return "Latest snapshot";
-  const ts = new Date(isoDate).getTime();
-  if (Number.isNaN(ts)) return "Latest snapshot";
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return "just now";
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months} month${months === 1 ? "" : "s"} ago`;
-  const years = Math.floor(months / 12);
-  return `${years} year${years === 1 ? "" : "s"} ago`;
-}
 
 function folderLabel(filePath: string): string {
   const parts = filePath.split("/");
@@ -102,6 +84,13 @@ export function ArchitectureGraph({
   const [fileQuery, setFileQuery] = useState("");
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
   const [hoveredCompId, setHoveredCompId] = useState<string | null>(null);
+  const [expandedComponentId, setExpandedComponentId] = useState<string | null>(null);
+  const [selectedEdge, setSelectedEdge] = useState<ArchitectureConnection | null>(null);
+  useEffect(() => {
+    const sync = () => { document.documentElement.dataset.pageHidden = String(document.hidden); };
+    sync(); document.addEventListener("visibilitychange", sync);
+    return () => { document.removeEventListener("visibilitychange", sync); delete document.documentElement.dataset.pageHidden; };
+  }, []);
   const [selectedCompId, setSelectedCompId] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("details");
   const [investigationHighlight, setInvestigationHighlight] = useState<InvestigationHighlight | null>(null);
@@ -109,7 +98,6 @@ export function ArchitectureGraph({
   const [quickQuestion, setQuickQuestion] = useState("");
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [fileCommitMap, setFileCommitMap] = useState<Record<string, CommitItem | null>>({});
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
     active: false,
     startX: 0,
@@ -156,160 +144,51 @@ export function ArchitectureGraph({
     return best.id;
   }, [data.components, degreeMap]);
 
-  // Pre-select the central hub on initial load
-  useEffect(() => {
-    if (!selectedCompId && defaultHubId) {
-      setSelectedCompId(defaultHubId);
-    }
-  }, [defaultHubId, selectedCompId]);
-
-  // Keep visible graph clean (up to 52 highest-degree nodes + selected node + its neighbors)
+  // Topology changes only on explicit expansion from the file tree or search.
   const visibleData = useMemo(() => {
-    const maxNodes = 52;
-    const ranked = [...data.components].sort(
-      (a, b) => (degreeMap.get(b.id) || 0) - (degreeMap.get(a.id) || 0) || a.path.localeCompare(b.path)
-    );
-    const keepIds = new Set<string>(ranked.slice(0, maxNodes).map((c) => c.id));
-    if (selectedCompId && compById.has(selectedCompId)) {
-      keepIds.add(selectedCompId);
-      for (const e of data.connections) {
-        if (e.source_id === selectedCompId) keepIds.add(e.target_id);
-        if (e.target_id === selectedCompId) keepIds.add(e.source_id);
-      }
-    }
-    const nodes = data.components.filter((c) => keepIds.has(c.id));
-    const edges = data.connections.filter((e) => keepIds.has(e.source_id) && keepIds.has(e.target_id));
-    return { nodes, edges, keepIds };
-  }, [data.components, data.connections, degreeMap, selectedCompId, compById]);
+    const ranked = [...data.components].filter(c => (degreeMap.get(c.id) || 0) > 0)
+      .sort((a,b) => (degreeMap.get(b.id) || 0) - (degreeMap.get(a.id) || 0) || a.path.localeCompare(b.path));
+    const keepIds = new Set(ranked.slice(0, 52).map(c => c.id));
+    if (expandedComponentId && compById.has(expandedComponentId)) keepIds.add(expandedComponentId);
+    return { nodes: data.components.filter(c => keepIds.has(c.id)),
+      edges: data.connections.filter(e => keepIds.has(e.source_id) && keepIds.has(e.target_id)), keepIds };
+  }, [data.components, data.connections, degreeMap, expandedComponentId, compById]);
 
-  // Deterministic force-directed spatial constellation layout
+  // Stable 2D breadth-first layers preserve all observed cycles and cross-links.
   const layout = useMemo(() => {
-    const nodes = visibleData.nodes;
+    const nodes = [...visibleData.nodes].sort((a,b) => a.path.localeCompare(b.path));
     const edges = visibleData.edges;
     const pos = new Map<string, { x: number; y: number; r: number }>();
-    if (nodes.length === 0) return { pos, edges };
-
-    const sorted = [...nodes].sort(
-      (a, b) => (degreeMap.get(b.id) || 0) - (degreeMap.get(a.id) || 0) || a.path.localeCompare(b.path)
-    );
-
-    const cx = CANVAS_W / 2;
-    const cy = CANVAS_H / 2 - 24;
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-
-    const state = sorted.map((c, idx) => {
-      const deg = degreeMap.get(c.id) || 0;
-      const radius = idx === 0 ? 0 : 88 + Math.sqrt(idx) * 64;
-      const angle = idx * goldenAngle;
-      return {
-        id: c.id,
-        x: cx + Math.cos(angle) * radius,
-        y: cy + Math.sin(angle) * radius * 0.72,
-        vx: 0,
-        vy: 0,
-        deg,
-        r: Math.min(13, Math.max(6.5, 6 + Math.sqrt(deg) * 1.45)),
-      };
-    });
-
-    const idxById = new Map<string, number>();
-    state.forEach((n, i) => idxById.set(n.id, i));
-
-    // Deterministic relaxation
-    const iterations = 130;
-    for (let step = 0; step < iterations; step++) {
-      const alpha = 1 - step / iterations;
-      // Repulsion
-      for (let i = 0; i < state.length; i++) {
-        for (let j = i + 1; j < state.length; j++) {
-          const a = state[i];
-          const b = state[j];
-          let dx = b.x - a.x;
-          let dy = b.y - a.y;
-          const distSq = dx * dx + dy * dy + 0.01;
-          const dist = Math.sqrt(distSq);
-          const minDist = 148;
-          if (dist < 380) {
-            const rep = ((minDist * minDist) / distSq) * 1.15 * alpha;
-            dx = (dx / dist) * rep;
-            dy = (dy / dist) * rep;
-            a.vx -= dx;
-            a.vy -= dy;
-            b.vx += dx;
-            b.vy += dy;
-          }
-        }
-      }
-
-      // Spring attraction along edges
-      for (const e of edges) {
-        const si = idxById.get(e.source_id);
-        const ti = idxById.get(e.target_id);
-        if (si === undefined || ti === undefined) continue;
-        const a = state[si];
-        const b = state[ti];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const targetDist = 215;
-        const force = ((dist - targetDist) / dist) * 0.055 * alpha;
-        a.vx += dx * force;
-        a.vy += dy * force;
-        b.vx -= dx * force;
-        b.vy -= dy * force;
-      }
-
-      // Gentle center gravity + bottom-left summary card avoidance
-      for (const n of state) {
-        const pull = (0.0055 + Math.min(0.012, n.deg * 0.0012)) * alpha;
-        n.vx += (cx - n.x) * pull;
-        n.vy += (cy - n.y) * pull;
-
-        // Nudge nodes out of the bottom-left summary card zone
-        if (n.x < 480 && n.y > CANVAS_H - 185) {
-          n.vy -= 4.2 * alpha;
-          n.vx += 2.2 * alpha;
-        }
-
-        n.x += Math.max(-22, Math.min(22, n.vx));
-        n.y += Math.max(-22, Math.min(22, n.vy));
-        n.vx *= 0.65;
-        n.vy *= 0.65;
-
-        n.x = Math.max(96, Math.min(CANVAS_W - 175, n.x));
-        n.y = Math.max(82, Math.min(CANVAS_H - 125, n.y));
+    const incoming = new Map(nodes.map(n => [n.id, 0]));
+    const outgoing = new Map<string, string[]>();
+    for (const e of edges) {
+      incoming.set(e.target_id, (incoming.get(e.target_id) || 0) + 1);
+      outgoing.set(e.source_id, [...(outgoing.get(e.source_id) || []), e.target_id]);
+    }
+    const entryPaths = new Set(data.summary.entry_points.map(e => e.path));
+    const roots = nodes.filter(n => entryPaths.has(n.path) && incoming.get(n.id) === 0);
+    if (!roots.length) roots.push(...nodes.filter(n => incoming.get(n.id) === 0));
+    if (!roots.length && nodes.length) roots.push([...nodes].sort((a,b) =>
+      (degreeMap.get(b.id) || 0) - (degreeMap.get(a.id) || 0) || a.path.localeCompare(b.path))[0]);
+    const levels = new Map<string, number>();
+    const queue = roots.map(n => n.id);
+    queue.forEach(id => levels.set(id, 0));
+    for (let i = 0; i < queue.length; i++) {
+      for (const next of outgoing.get(queue[i]) || []) {
+        if (!levels.has(next)) { levels.set(next, (levels.get(queue[i]) || 0) + 1); queue.push(next); }
       }
     }
-
-    // Post-layout label-box separation pass for clearer pills
-    for (let pass = 0; pass < 16; pass++) {
-      for (let i = 0; i < state.length; i++) {
-        for (let j = i + 1; j < state.length; j++) {
-          const a = state[i];
-          const b = state[j];
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const absX = Math.abs(dx);
-          const absY = Math.abs(dy);
-          if (absX < 105 && absY < 48) {
-            const pushY = (48 - absY) * 0.35;
-            const pushX = (105 - absX) * 0.18;
-            const sy = dy >= 0 ? 1 : -1;
-            const sx = dx >= 0 ? 1 : -1;
-            a.y = Math.max(82, a.y - sy * pushY);
-            b.y = Math.min(CANVAS_H - 125, b.y + sy * pushY);
-            a.x = Math.max(96, a.x - sx * pushX);
-            b.x = Math.min(CANVAS_W - 175, b.x + sx * pushX);
-          }
-        }
-      }
+    const groups = new Map<number, typeof nodes>();
+    for (const n of nodes) {
+      const level = Math.min(5, levels.get(n.id) ?? 5);
+      groups.set(level, [...(groups.get(level) || []), n]);
     }
-
-    for (const n of state) {
-      pos.set(n.id, { x: n.x, y: n.y, r: n.r });
-    }
+    for (const [level, group] of groups) group.forEach((n,i) => pos.set(n.id, {
+      x: 100 + level * 168, y: 90 + (i + 1) * (CANVAS_H - 210) / (group.length + 1),
+      r: Math.min(13, Math.max(6.5, 6 + Math.sqrt(degreeMap.get(n.id) || 0) * 1.45)),
+    }));
     return { pos, edges };
-  }, [visibleData, degreeMap]);
+  }, [visibleData, degreeMap, data.summary.entry_points]);
 
   // Active focus from hover OR locked selection
   const activeCompId = hoveredCompId || selectedCompId;
@@ -411,6 +290,9 @@ export function ArchitectureGraph({
   }, [selectedComp, data.connections]);
 
   const focusComponent = (compId: string) => {
+    setSelectedEdge(null);
+    setInspectorTab("details");
+    if (!visibleData.keepIds.has(compId)) setExpandedComponentId(compId);
     setSelectedCompId(compId);
     setShowHints(false);
     setMode("structure");
@@ -422,49 +304,6 @@ export function ArchitectureGraph({
     if (!q) return;
     router.push(`${basePath}/ask?q=${encodeURIComponent(q)}`);
   };
-
-  const latestCommit = commits[0] || null;
-
-  // Match the selected file's last commit from preloaded commits or fetch on demand
-  const matchedCommitInList = useMemo(() => {
-    if (!selectedComp) return null;
-    return (
-      commits.find((c) =>
-        (c.files || []).some((f) => f.path === selectedComp.path)
-      ) || null
-    );
-  }, [selectedComp, commits]);
-
-  useEffect(() => {
-    if (!selectedComp) return;
-    if (matchedCommitInList) return;
-    if (selectedComp.path in fileCommitMap) return;
-
-    let cancelled = false;
-    const byNamePath = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
-    apiFetch<{ items: CommitItem[] }>(
-      `/api/repositories/by-name/${byNamePath}/commits?path=${encodeURIComponent(selectedComp.path)}&limit=1`
-    )
-      .then((res) => {
-        if (cancelled) return;
-        setFileCommitMap((prev) => ({
-          ...prev,
-          [selectedComp.path]: res.items?.[0] || null,
-        }));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setFileCommitMap((prev) => ({ ...prev, [selectedComp.path]: null }));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedComp, matchedCommitInList, fileCommitMap, owner, repo]);
-
-  const selectedFileCommit =
-    matchedCommitInList ||
-    (selectedComp ? fileCommitMap[selectedComp.path] : undefined) ||
-    latestCommit;
 
   const cleanSummaryText = useMemo(() => {
     const raw = (data.summary.text || "").replace(/\s*—\s*/g, ", ");
@@ -498,19 +337,19 @@ export function ArchitectureGraph({
                   background: "transparent",
                   border: 0,
                   borderRadius: "6px",
-                  color: isOpen ? "#E4E3EC" : "#9A99AA",
+                  color: isOpen ? "var(--bone)" : "var(--dust)",
                   fontSize: "0.8rem",
                   textAlign: "left",
                   cursor: "pointer",
                 }}
               >
                 {isOpen ? (
-                  <ChevronDown size={13} strokeWidth={1.7} style={{ color: "#717082", flexShrink: 0 }} />
+                  <ChevronDown size={13} strokeWidth={1.7} style={{ color: "var(--silt)", flexShrink: 0 }} />
                 ) : (
-                  <ChevronRight size={13} strokeWidth={1.7} style={{ color: "#717082", flexShrink: 0 }} />
+                  <ChevronRight size={13} strokeWidth={1.7} style={{ color: "var(--silt)", flexShrink: 0 }} />
                 )}
                 {isOpen ? (
-                  <FolderOpen size={14} strokeWidth={1.6} style={{ color: "#A1A0B0", flexShrink: 0 }} />
+                  <FolderOpen size={14} strokeWidth={1.6} style={{ color: "var(--dust)", flexShrink: 0 }} />
                 ) : (
                   <Folder size={14} strokeWidth={1.6} style={{ color: "#848394", flexShrink: 0 }} />
                 )}
@@ -553,7 +392,7 @@ export function ArchitectureGraph({
                 background: isSelected ? "rgba(139, 92, 246, 0.16)" : "transparent",
                 border: isSelected ? "1px solid rgba(167, 139, 250, 0.25)" : "1px solid transparent",
                 borderRadius: "6px",
-                color: isSelected ? "#EDE9FE" : f.componentId ? "#C9C8D4" : "#717082",
+                color: isSelected ? "#EDE9FE" : f.componentId ? "#C9C8D4" : "var(--silt)",
                 fontSize: "0.79rem",
                 textAlign: "left",
                 cursor: "pointer",
@@ -562,7 +401,7 @@ export function ArchitectureGraph({
               <FileCode2
                 size={13}
                 strokeWidth={1.6}
-                style={{ color: isSelected ? "#C4B5FD" : "#717082", flexShrink: 0 }}
+                style={{ color: isSelected ? "var(--accent-graph)" : "var(--silt)", flexShrink: 0 }}
               />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {f.name}
@@ -580,8 +419,8 @@ export function ArchitectureGraph({
       style={{
         display: "flex",
         minHeight: "calc(100vh - 53px)",
-        background: "#09090D",
-        color: "#F3F2F7",
+        background: "var(--soil-0)",
+        color: "var(--bone)",
         position: "relative",
       }}
     >
@@ -619,6 +458,8 @@ export function ArchitectureGraph({
         .ca-arch-pulse-arrow {
           animation: ca-arch-arrow-illuminate 3.2s linear infinite;
         }
+        html[data-page-hidden="true"] .ca-arch-pulse-beam,
+        html[data-page-hidden="true"] .ca-arch-pulse-arrow { animation-play-state: paused; }
         @media (prefers-reduced-motion: reduce) {
           .ca-arch-pulse-beam {
             animation: none !important;
@@ -677,7 +518,7 @@ export function ArchitectureGraph({
         style={{
           width: "44px",
           flexShrink: 0,
-          background: "#0D0C12",
+          background: "var(--soil-1)",
           borderRight: "1px solid rgba(255, 255, 255, 0.07)",
           display: "flex",
           flexDirection: "column",
@@ -698,7 +539,7 @@ export function ArchitectureGraph({
               borderRadius: "8px",
               border: mode === "structure" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid transparent",
               background: mode === "structure" ? "rgba(139, 92, 246, 0.18)" : "transparent",
-              color: mode === "structure" ? "#C4B5FD" : "#717082",
+              color: mode === "structure" ? "var(--accent-graph)" : "var(--silt)",
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
@@ -719,7 +560,7 @@ export function ArchitectureGraph({
               borderRadius: "8px",
               border: mode === "evolution" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid transparent",
               background: mode === "evolution" ? "rgba(139, 92, 246, 0.18)" : "transparent",
-              color: mode === "evolution" ? "#C4B5FD" : "#717082",
+              color: mode === "evolution" ? "var(--accent-graph)" : "var(--silt)",
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
@@ -737,7 +578,7 @@ export function ArchitectureGraph({
               width: "34px",
               height: "34px",
               borderRadius: "8px",
-              color: "#717082",
+              color: "var(--silt)",
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
@@ -758,7 +599,7 @@ export function ArchitectureGraph({
               borderRadius: "8px",
               border: mode === "investigation" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid transparent",
               background: mode === "investigation" ? "rgba(139, 92, 246, 0.18)" : "transparent",
-              color: mode === "investigation" ? "#C4B5FD" : "#717082",
+              color: mode === "investigation" ? "var(--accent-graph)" : "var(--silt)",
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
@@ -776,7 +617,7 @@ export function ArchitectureGraph({
               width: "34px",
               height: "34px",
               borderRadius: "8px",
-              color: "#717082",
+              color: "var(--silt)",
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
@@ -795,7 +636,7 @@ export function ArchitectureGraph({
             width: "34px",
             height: "34px",
             borderRadius: "8px",
-            color: "#717082",
+            color: "var(--silt)",
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
@@ -814,7 +655,7 @@ export function ArchitectureGraph({
           style={{
             width: "224px",
             flexShrink: 0,
-            background: "#0D0C12",
+            background: "var(--soil-1)",
             borderRight: "1px solid rgba(255, 255, 255, 0.07)",
             display: "flex",
             flexDirection: "column",
@@ -823,7 +664,7 @@ export function ArchitectureGraph({
         >
           <div style={{ padding: "10px", display: "grid", gap: "8px", overflowY: "auto", maxHeight: "calc(100vh - 230px)" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "#E4E3EC" }}>
+              <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--bone)" }}>
                 Explorer
               </span>
               <button
@@ -834,7 +675,7 @@ export function ArchitectureGraph({
                 style={{
                   background: "transparent",
                   border: 0,
-                  color: "#717082",
+                  color: "var(--silt)",
                   cursor: "pointer",
                   padding: "3px",
                   display: "inline-flex",
@@ -864,10 +705,10 @@ export function ArchitectureGraph({
               }}
             >
               <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                <Network size={13} strokeWidth={1.7} style={{ color: "#A78BFA" }} />
+                <Network size={13} strokeWidth={1.7} style={{ color: "var(--accent-graph)" }} />
                 <span>Structure</span>
               </span>
-              <span className="mono" style={{ fontSize: "0.68rem", color: "#9A99AA" }}>
+              <span className="mono" style={{ fontSize: "0.68rem", color: "var(--dust)" }}>
                 {data.summary.components_count}
               </span>
             </button>
@@ -887,7 +728,7 @@ export function ArchitectureGraph({
                     left: "8px",
                     top: "50%",
                     transform: "translateY(-50%)",
-                    color: "#717082",
+                    color: "var(--silt)",
                     pointerEvents: "none",
                   }}
                 />
@@ -904,13 +745,24 @@ export function ArchitectureGraph({
                     background: "rgba(255, 255, 255, 0.04)",
                     border: "1px solid rgba(255, 255, 255, 0.08)",
                     borderRadius: "6px",
-                    color: "#E4E3EC",
+                    color: "var(--bone)",
                   }}
                 />
               </div>
             </div>
 
             <div style={{ marginTop: "2px" }}>{renderFolder(fileTreeRoot)}</div>
+            <details style={{ fontSize: "0.75rem", color: "var(--dust)", padding: "6px 2px" }}>
+              <summary style={{ cursor: "pointer" }}>Unconnected files ({data.components.filter(c => !(degreeMap.get(c.id) || 0)).length})</summary>
+              <p>No supported static relationship was found in this snapshot.</p>
+              {data.components.filter(c => !(degreeMap.get(c.id) || 0)).slice(0, 100).map(c => (
+                <button key={c.id} type="button" onClick={() => focusComponent(c.id)}
+                  style={{ display: "block", textAlign: "left", color: "var(--dust)", background: "transparent", border: 0, overflowWrap: "anywhere", cursor: "pointer" }}>
+                  {c.path}{c.unresolved_count ? " · unresolved references" : ""}
+                </button>
+              ))}
+              {data.components.filter(c => !(degreeMap.get(c.id) || 0)).length > 100 && <p>Use file search for the remaining files.</p>}
+            </details>
           </div>
 
           {/* Compact Investigations & Safe Removal */}
@@ -922,7 +774,7 @@ export function ArchitectureGraph({
               gap: "6px",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "0.7rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "0.7rem", fontWeight: 600, color: "var(--dust)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               <Zap size={11} strokeWidth={1.8} style={{ color: "#FBBF24" }} />
               <span>Investigations</span>
             </div>
@@ -939,7 +791,7 @@ export function ArchitectureGraph({
                   borderRadius: "5px",
                   background: inspectorTab === "history" && selectedCompId ? "rgba(139, 92, 246, 0.16)" : "rgba(255, 255, 255, 0.025)",
                   border: inspectorTab === "history" && selectedCompId ? "1px solid rgba(167, 139, 250, 0.3)" : "1px solid rgba(255, 255, 255, 0.05)",
-                  color: "#E4E3EC",
+                  color: "var(--bone)",
                   fontSize: "0.73rem",
                   textAlign: "left",
                   cursor: "pointer",
@@ -959,7 +811,7 @@ export function ArchitectureGraph({
                   borderRadius: "5px",
                   background: inspectorTab === "impact" && selectedCompId ? "rgba(251, 191, 36, 0.12)" : "rgba(255, 255, 255, 0.025)",
                   border: inspectorTab === "impact" && selectedCompId ? "1px solid rgba(251, 191, 36, 0.28)" : "1px solid rgba(255, 255, 255, 0.05)",
-                  color: "#E4E3EC",
+                  color: "var(--bone)",
                   fontSize: "0.73rem",
                   textAlign: "left",
                   cursor: "pointer",
@@ -1008,12 +860,12 @@ export function ArchitectureGraph({
                     width: "6px",
                     height: "6px",
                     borderRadius: "999px",
-                    background: "#A78BFA",
+                    background: "var(--accent-graph)",
                     flexShrink: 0,
                   }}
                 />
               </button>
-              <p style={{ margin: 0, fontSize: "0.66rem", lineHeight: 1.35, color: "#8E8D9E" }}>
+              <p style={{ margin: 0, fontSize: "0.66rem", lineHeight: 1.35, color: "var(--dust)" }}>
                 Static references only — dynamic imports and runtime wiring are not detected.
               </p>
             </div>
@@ -1022,7 +874,7 @@ export function ArchitectureGraph({
       ) : (
         <div
           style={{
-            background: "#0D0C12",
+            background: "var(--soil-1)",
             borderRight: "1px solid rgba(255, 255, 255, 0.07)",
             padding: "12px 6px",
           }}
@@ -1035,7 +887,7 @@ export function ArchitectureGraph({
             style={{
               background: "transparent",
               border: 0,
-              color: "#9A99AA",
+              color: "var(--dust)",
               cursor: "pointer",
               padding: "4px",
               display: "inline-flex",
@@ -1053,7 +905,7 @@ export function ArchitectureGraph({
           minWidth: 0,
           position: "relative",
           background:
-            "radial-gradient(circle at 50% 44%, rgba(124, 58, 237, 0.13) 0%, rgba(17, 24, 39, 0.12) 42%, #09090D 76%)",
+            "radial-gradient(circle at 50% 44%, rgba(124, 58, 237, 0.13) 0%, rgba(17, 24, 39, 0.12) 42%, var(--soil-0) 76%)",
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
@@ -1070,52 +922,7 @@ export function ArchitectureGraph({
             pointerEvents: "none",
           }}
         >
-          <div
-            role="tablist"
-            aria-label="Workspace view mode"
-            style={{
-              pointerEvents: "auto",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "4px",
-              padding: "4px",
-              borderRadius: "999px",
-              background: "rgba(18, 17, 24, 0.9)",
-              border: "1px solid rgba(255, 255, 255, 0.09)",
-              backdropFilter: "blur(10px)",
-            }}
-          >
-            {(
-              [
-                ["structure", "Structure"],
-                ["investigation", "Investigation"],
-                ["evolution", "Evolution"],
-              ] as const
-            ).map(([key, label]) => {
-              const active = mode === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setMode(key)}
-                  style={{
-                    padding: "5px 14px",
-                    borderRadius: "999px",
-                    border: active ? "1px solid rgba(167, 139, 250, 0.36)" : "1px solid transparent",
-                    background: active ? "rgba(139, 92, 246, 0.24)" : "transparent",
-                    color: active ? "#F5F3FF" : "#8E8D9E",
-                    fontSize: "0.79rem",
-                    fontWeight: active ? 600 : 500,
-                    cursor: "pointer",
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+          <ModeSelector value={mode} onChange={setMode} />
         </div>
 
         {mode === "structure" ? (
@@ -1255,12 +1062,12 @@ export function ArchitectureGraph({
                   const isHeuristic = e.resolution_status !== "direct_static";
 
                   const pulseColor = isIncoming
-                    ? "#60A5FA"
+                    ? "var(--edge-incoming)"
                     : isOutgoing
-                    ? "#C084FC"
+                    ? "var(--edge-outgoing)"
                     : isHeuristic
                     ? "#FBBF24"
-                    : "#A78BFA";
+                    : "var(--accent-graph)";
 
                   const tx = t.x - cx;
                   const ty = t.y - cy;
@@ -1275,18 +1082,21 @@ export function ArchitectureGraph({
                   const edgeOpacity = isLit ? 1 : activeCompId ? 0.38 : 0.72;
 
                   return (
-                    <g key={e.id} opacity={edgeOpacity}>
+                    <g key={e.id} opacity={edgeOpacity} onClick={ev => {
+                      ev.stopPropagation(); setSelectedEdge(e); setSelectedCompId(null);
+                    }}>
+                      <path d={pathD} fill="none" stroke="transparent" strokeWidth={10} style={{ cursor: "pointer" }} />
                       {/* Base hairline guide track */}
                       <path
                         d={pathD}
                         fill="none"
-                        stroke={isLit ? pulseColor : "#2E2D3E"}
+                        stroke={isLit ? pulseColor : "var(--edge-idle)"}
                         strokeWidth={isLit ? 1.4 : 1}
                         strokeDasharray={isHeuristic ? "4 4" : undefined}
                         opacity={isLit ? 0.45 : 0.7}
                       />
                       {/* Slow travelling light pulse strictly from source -> target */}
-                      <path
+                      {isLit && <path
                         d={pathD}
                         pathLength={100}
                         fill="none"
@@ -1297,13 +1107,13 @@ export function ArchitectureGraph({
                         filter={isLit ? "url(#ca-edge-glow)" : undefined}
                         className="ca-arch-pulse-beam"
                         style={{ animationDelay: `${delaySec}s` }}
-                      />
+                      />}
                       {/* Arrowhead illuminates as pulse arrives */}
                       <polygon
                         points="0,-3.5 7,0 0,3.5"
                         fill={pulseColor}
                         transform={`translate(${ax}, ${ay}) rotate(${angleDeg})`}
-                        className="ca-arch-pulse-arrow"
+                        className={isLit ? "ca-arch-pulse-arrow" : undefined}
                         style={{ animationDelay: `${delaySec}s` }}
                       />
                     </g>
@@ -1329,19 +1139,19 @@ export function ArchitectureGraph({
                   const isDimmed = (hasInv || Boolean(activeCompId)) && !isLit;
 
                   const nodeColor = isActive
-                    ? "#A78BFA"
+                    ? "var(--accent-graph)"
                     : hasInv
                     ? isInvDirect
-                      ? "#A78BFA"
+                      ? "var(--accent-graph)"
                       : isInvTransitive
                       ? "#FBBF24"
                       : isInvUnresolved
                       ? "#A1A1AA"
                       : "#5B5A70"
                     : isIn
-                    ? "#60A5FA"
+                    ? "var(--edge-incoming)"
                     : isOut
-                    ? "#C084FC"
+                    ? "var(--edge-outgoing)"
                     : isSearchHit
                     ? "#FBBF24"
                     : "#5B5A70";
@@ -1427,7 +1237,7 @@ export function ArchitectureGraph({
                           <text
                             x={2}
                             y={2}
-                            fill="#F3F2F7"
+                            fill="var(--bone)"
                             fontSize="11.5"
                             fontWeight="600"
                             fontFamily="var(--font-sans)"
@@ -1437,7 +1247,7 @@ export function ArchitectureGraph({
                           <text
                             x={2}
                             y={15}
-                            fill="#8E8D9E"
+                            fill="var(--dust)"
                             fontSize="9.5"
                             fontFamily="var(--font-mono)"
                           >
@@ -1472,16 +1282,16 @@ export function ArchitectureGraph({
               }}
             >
               <div style={{ flex: "1 1 220px", display: "grid", gap: "6px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.84rem", fontWeight: 600, color: "#E4E3EC" }}>
-                  <Sparkles size={13} strokeWidth={1.8} style={{ color: "#A78BFA" }} />
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.84rem", fontWeight: 600, color: "var(--bone)" }}>
+                  <Sparkles size={13} strokeWidth={1.8} style={{ color: "var(--accent-graph)" }} />
                   <span>How {repo} works</span>
                 </div>
-                <p style={{ margin: 0, fontSize: "0.76rem", lineHeight: 1.5, color: "#9A99AA" }}>
+                <p style={{ margin: 0, fontSize: "0.76rem", lineHeight: 1.5, color: "var(--dust)" }}>
                   {cleanSummaryText}
                 </p>
                 {data.summary.entry_points.length > 0 ? (
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "5px", marginTop: "2px" }}>
-                    <span style={{ fontSize: "0.68rem", color: "#717082" }}>Entry:</span>
+                    <span style={{ fontSize: "0.68rem", color: "var(--silt)" }}>Entry:</span>
                     {data.summary.entry_points.slice(0, 3).map((ep) => {
                       const target = compByPath.get(ep.path);
                       return (
@@ -1496,7 +1306,7 @@ export function ArchitectureGraph({
                             borderRadius: "4px",
                             background: "rgba(139, 92, 246, 0.14)",
                             border: "1px solid rgba(167, 139, 250, 0.25)",
-                            color: "#C4B5FD",
+                            color: "var(--accent-graph)",
                             cursor: target ? "pointer" : "default",
                           }}
                         >
@@ -1517,16 +1327,16 @@ export function ArchitectureGraph({
                 }}
               >
                 <div>
-                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "#A78BFA" }}>
+                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--accent-graph)" }}>
                     {data.summary.components_count}
                   </div>
-                  <div style={{ fontSize: "0.72rem", color: "#8E8D9E" }}>Components</div>
+                  <div style={{ fontSize: "0.72rem", color: "var(--dust)" }}>Components</div>
                 </div>
                 <div>
-                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "#A78BFA" }}>
+                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--accent-graph)" }}>
                     {data.summary.connections_count}
                   </div>
-                  <div style={{ fontSize: "0.72rem", color: "#8E8D9E" }}>Connections</div>
+                  <div style={{ fontSize: "0.72rem", color: "var(--dust)" }}>Connections</div>
                 </div>
               </div>
             </div>
@@ -1599,7 +1409,7 @@ export function ArchitectureGraph({
                   borderRadius: "7px",
                   border: 0,
                   background: "rgba(255, 255, 255, 0.05)",
-                  color: "#E4E3EC",
+                  color: "var(--bone)",
                   fontSize: "0.75rem",
                   display: "inline-flex",
                   alignItems: "center",
@@ -1616,7 +1426,7 @@ export function ArchitectureGraph({
           <div style={{ padding: "32px 28px", maxWidth: "720px", margin: "0 auto", width: "100%", display: "grid", gap: "20px" }}>
             <div style={{ display: "grid", gap: "6px" }}>
               <h2 className="h2-title" style={{ fontSize: "1.4rem" }}>Ask with receipts</h2>
-              <p style={{ margin: 0, color: "#9A99AA", fontSize: "0.9rem" }}>
+              <p style={{ margin: 0, color: "var(--dust)", fontSize: "0.9rem" }}>
                 Ask any question about {owner}/{repo}. Every claim points back to a file and commit.
               </p>
             </div>
@@ -1635,7 +1445,7 @@ export function ArchitectureGraph({
                   borderRadius: "8px",
                   background: "rgba(255, 255, 255, 0.04)",
                   border: "1px solid rgba(255, 255, 255, 0.12)",
-                  color: "#F3F2F7",
+                  color: "var(--bone)",
                   fontSize: "0.9rem",
                 }}
               />
@@ -1657,7 +1467,7 @@ export function ArchitectureGraph({
             </form>
 
             <div style={{ display: "grid", gap: "8px" }}>
-              <div style={{ fontSize: "0.78rem", color: "#8E8D9E" }}>Quick investigations</div>
+              <div style={{ fontSize: "0.78rem", color: "var(--dust)" }}>Quick investigations</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                 <Link
                   href={`${basePath}/ask?q=${encodeURIComponent(`How does ${selectedComp?.file_name || repo} work?`)}`}
@@ -1709,7 +1519,7 @@ export function ArchitectureGraph({
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
               <div>
                 <h2 className="h2-title" style={{ fontSize: "1.35rem" }}>Commit density strata</h2>
-                <p style={{ margin: "4px 0 0", color: "#9A99AA", fontSize: "0.86rem" }}>
+                <p style={{ margin: "4px 0 0", color: "var(--dust)", fontSize: "0.86rem" }}>
                   See where commits pile up and which files keep changing.
                 </p>
               </div>
@@ -1736,6 +1546,15 @@ export function ArchitectureGraph({
         )}
       </div>
 
+      {selectedEdge && <aside className="ca-inspector-panel" aria-label="Relationship inspector" style={{ padding: 16, color: "var(--bone)" }}>
+        <button type="button" onClick={() => setSelectedEdge(null)}>Close relationship</button>
+        <h3>Relationship</h3>
+        <p>{selectedEdge.edge_type} · {selectedEdge.resolution_status}</p>
+        <p className="mono">{selectedEdge.source_label} → {selectedEdge.target_label}</p>
+        <p>Source line {selectedEdge.source_line_start}</p>
+        <button type="button" onClick={() => focusComponent(selectedEdge.source_id)}>Inspect source</button>
+        <button type="button" onClick={() => focusComponent(selectedEdge.target_id)}>Inspect target</button>
+      </aside>}
       {/* Right-hand Contextual Inspector */}
       <AnimatePresence>
         {selectedComp ? (
@@ -1749,11 +1568,9 @@ export function ArchitectureGraph({
             incoming={selectedCompConnections.incoming}
             outgoing={selectedCompConnections.outgoing}
             compById={compById}
-            selectedFileCommit={selectedFileCommit}
             commits={commits}
             isLiveFallback={Boolean(data.is_live_github_fallback)}
             roleLabel={languageRoleLabel(selectedComp.language, selectedComp.file_name)}
-            relativeTime={formatRelativeTime(selectedFileCommit?.authored_at)}
             activeTab={inspectorTab}
             onChangeTab={setInspectorTab}
             onFocusComponent={(id) => {

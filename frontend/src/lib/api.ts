@@ -109,6 +109,12 @@ export interface GraphNodeItem {
 }
 
 export interface ArchitectureComponent {
+  in_degree?: number;
+  out_degree?: number;
+  unresolved_count?: number;
+  entry_reason?: string | null;
+  connectivity_status?: "connected" | "entry_point" | "unresolved_only" | "isolated";
+  isolation_reason?: string | null;
   id: string;
   name: string;
   file_name: string;

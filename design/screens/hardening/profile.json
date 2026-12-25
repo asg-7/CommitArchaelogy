@@ -1,0 +1,8 @@
+{
+  "viewport": "1280x800",
+  "repository": "encode/httpx",
+  "hoverMs": 56,
+  "selectionMs": 1070,
+  "longTasks": [],
+  "note": "Single local Chromium run including Playwright action overhead; no comparable baseline captured."
+}

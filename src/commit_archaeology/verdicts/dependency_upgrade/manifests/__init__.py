@@ -1,10 +1,11 @@
 from __future__ import annotations
+
 import json
 import re
 import tomllib
-from typing import Dict, Any, Optional
 
-def parse_package_json(content: str) -> Dict[str, str]:
+
+def parse_package_json(content: str) -> dict[str, str]:
     try:
         data = json.loads(content)
         deps = {}
@@ -15,7 +16,8 @@ def parse_package_json(content: str) -> Dict[str, str]:
     except Exception:
         return {}
 
-def parse_pyproject_toml(content: str) -> Dict[str, str]:
+
+def parse_pyproject_toml(content: str) -> dict[str, str]:
     try:
         data = tomllib.loads(content)
         deps = {}
@@ -23,7 +25,7 @@ def parse_pyproject_toml(content: str) -> Dict[str, str]:
         if "project" in data and "dependencies" in data["project"]:
             for dep in data["project"]["dependencies"]:
                 # simple split on version specifiers
-                match = re.split(r'[<>=!~;\s]+', dep.strip())
+                match = re.split(r"[<>=!~;\s]+", dep.strip())
                 if match and match[0]:
                     deps[match[0]] = dep
         # Poetry / tool.poetry
@@ -38,7 +40,8 @@ def parse_pyproject_toml(content: str) -> Dict[str, str]:
     except Exception:
         return {}
 
-def parse_requirements_txt(content: str) -> Dict[str, str]:
+
+def parse_requirements_txt(content: str) -> dict[str, str]:
     deps = {}
     for line in content.splitlines():
         line = line.strip()
@@ -48,12 +51,13 @@ def parse_requirements_txt(content: str) -> Dict[str, str]:
         if "git+" in line:
             continue
         # clean line
-        parts = re.split(r'[<>=!~;\s]+', line)
+        parts = re.split(r"[<>=!~;\s]+", line)
         if parts and parts[0]:
             deps[parts[0]] = line
     return deps
 
-def parse_go_mod(content: str) -> Dict[str, str]:
+
+def parse_go_mod(content: str) -> dict[str, str]:
     deps = {}
     in_require = False
     for line in content.splitlines():
@@ -78,7 +82,8 @@ def parse_go_mod(content: str) -> Dict[str, str]:
                 pass
     return deps
 
-def parse_cargo_toml(content: str) -> Dict[str, str]:
+
+def parse_cargo_toml(content: str) -> dict[str, str]:
     try:
         data = tomllib.loads(content)
         deps = {}
@@ -95,25 +100,29 @@ def parse_cargo_toml(content: str) -> Dict[str, str]:
     except Exception:
         return {}
 
-def parse_pom_xml(content: str) -> Dict[str, str]:
+
+def parse_pom_xml(content: str) -> dict[str, str]:
     deps = {}
     # simple regex parser for pom.xml <dependency> blocks
-    dep_blocks = re.findall(r'<dependency>(.*?)</dependency>', content, re.DOTALL)
+    dep_blocks = re.findall(r"<dependency>(.*?)</dependency>", content, re.DOTALL)
     for block in dep_blocks:
-        g_id = re.search(r'<groupId>(.*?)</groupId>', block)
-        a_id = re.search(r'<artifactId>(.*?)</artifactId>', block)
-        ver = re.search(r'<version>(.*?)</version>', block)
+        g_id = re.search(r"<groupId>(.*?)</groupId>", block)
+        a_id = re.search(r"<artifactId>(.*?)</artifactId>", block)
+        ver = re.search(r"<version>(.*?)</version>", block)
         if g_id and a_id:
             key = f"{g_id.group(1).strip()}:{a_id.group(1).strip()}"
             deps[key] = ver.group(1).strip() if ver else "unknown"
     return deps
 
-def parse_build_gradle(content: str) -> Dict[str, str]:
+
+def parse_build_gradle(content: str) -> dict[str, str]:
     deps = {}
     # implementation 'group:name:version' or implementation("group:name:version")
-    matches = re.findall(r'(?:implementation|api|compileOnly|runtimeOnly|classpath)\s*[\(\"\']([^\"\']+)[\"\']', content)
+    matches = re.findall(
+        r"(?:implementation|api|compileOnly|runtimeOnly|classpath)\s*[\(\"\']([^\"\']+)[\"\']", content
+    )
     for m in matches:
-        parts = m.split(':')
+        parts = m.split(":")
         if len(parts) >= 2:
             key = f"{parts[0]}:{parts[1]}"
             deps[key] = parts[2] if len(parts) > 2 else "unknown"
@@ -121,7 +130,8 @@ def parse_build_gradle(content: str) -> Dict[str, str]:
             deps[m] = "unknown"
     return deps
 
-def parse_lockfile(filename: str, content: str) -> Dict[str, str]:
+
+def parse_lockfile(filename: str, content: str) -> dict[str, str]:
     # Version confirm only for lockfiles (package-lock.json, poetry.lock, Cargo.lock, go.sum, etc.)
     if "package-lock.json" in filename or filename.endswith(".json"):
         return parse_package_json(content)
@@ -130,10 +140,10 @@ def parse_lockfile(filename: str, content: str) -> Dict[str, str]:
         name = None
         for line in content.splitlines():
             line = line.strip()
-            if line.startswith('name = '):
-                name = line.split('=')[1].strip().strip('"')
-            elif line.startswith('version = ') and name:
-                deps[name] = line.split('=')[1].strip().strip('"')
+            if line.startswith("name = "):
+                name = line.split("=")[1].strip().strip('"')
+            elif line.startswith("version = ") and name:
+                deps[name] = line.split("=")[1].strip().strip('"')
                 name = None
         return deps
     elif "poetry.lock" in filename:

@@ -16,7 +16,7 @@ interface Particle {
   alpha: number;
 }
 
-const PARTICLE_COUNT = 2600;
+const PARTICLE_COUNT = 900;
 const CYCLE_SECONDS = 36;
 
 function fract(v: number): number {

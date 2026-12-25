@@ -44,7 +44,7 @@ def _load_reverted_shas(conn: Any, repo_id: Any) -> set[str]:
     """Load reverted commit SHAs from commit_revert, reusing revert.detect_reverts if available."""
     reverted: set[str] = set()
     try:
-        from commit_archaeology.verdicts.revert import detect_reverts  # type: ignore[import-not-found]
+        from commit_archaeology.verdicts.revert import detect_reverts
 
         pairs = detect_reverts(repo_id, conn)
         for _revert_sha, reverted_sha in pairs:

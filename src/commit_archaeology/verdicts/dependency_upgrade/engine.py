@@ -3,10 +3,13 @@ from __future__ import annotations
 import datetime
 import re
 import subprocess
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from commit_archaeology.filtering import is_secret_path, is_unsafe_repo_path
+from commit_archaeology.git_ingest import run_hardened_git
 from commit_archaeology.verdicts.base import Evidence, Verdict
 from commit_archaeology.verdicts.dependency_upgrade.history import (
     get_manifest_commits,
@@ -165,7 +168,9 @@ class DependencyUpgradeEngine:
 
         for raw_pkg in request_packages:
             pkg_key = _normalize_pkg_name(raw_pkg)
-            timeline = package_timeline.get(pkg_key, [])
+            timeline = sorted(
+                package_timeline.get(pkg_key, []), key=lambda item: (item["path"], item["date"], item["sha"])
+            )
             if len(timeline) < 2:
                 # First observation alone is a dependency addition/baseline, not an upgrade bump
                 if len(timeline) == 1:
@@ -184,9 +189,13 @@ class DependencyUpgradeEngine:
                     "Earlier minor or patch bumps do not predict a major migration."
                 )
 
+            # Keep independent manifests separate. A dependency appearing in another
+            # manifest is an addition there, never a version bump of this manifest.
             for i in range(1, len(timeline)):
                 prev_entry = timeline[i - 1]
                 bump = timeline[i]
+                if prev_entry["path"] != bump["path"]:
+                    continue
                 bumps_found += 1
                 bump_sha = bump["sha"]
                 bump_url = f"{repo_url.rstrip('/')}/commit/{bump_sha}" if repo_url else ""
@@ -196,9 +205,8 @@ class DependencyUpgradeEngine:
                 if bump_sha in reverted_shas:
                     is_landmine = True
                     revert_sha = next((rv for rv, tgt in reverts.items() if tgt == bump_sha), "")
-                    reason = (
-                        f"Upgrade of {raw_pkg} ({transition}) was reverted"
-                        + (f" by commit {revert_sha[:7]}." if revert_sha else ".")
+                    reason = f"Upgrade of {raw_pkg} ({transition}) was reverted" + (
+                        f" by commit {revert_sha[:7]}." if revert_sha else "."
                     )
                     matches.append(reason)
                     evidence.append(
@@ -268,6 +276,10 @@ class DependencyUpgradeEngine:
                         )
                     )
 
+        if manifest_reads_succeeded < manifest_reads_attempted or parse_failures:
+            is_safe = False
+            if not is_landmine and not is_risky:
+                caveats.append("Historical manifest coverage is incomplete.")
         if is_landmine:
             verdict_val = "KNOWN_LANDMINE"
             confidence: str = "high"
@@ -313,7 +325,8 @@ class DependencyUpgradeEngine:
         chg: dict[str, Any],
     ) -> None:
         entries = timeline.setdefault(pkg_key, [])
-        if not entries or entries[-1]["version"] != ver:
+        previous = next((entry for entry in reversed(entries) if entry["path"] == path), None)
+        if previous is None or previous["version"] != ver:
             entries.append(
                 {
                     "sha": sha,
@@ -352,17 +365,19 @@ class DependencyUpgradeEngine:
                 return None
             if path.startswith("/") or ".." in Path(path).parts:
                 return None
+            if is_unsafe_repo_path(path) or is_secret_path(path):
+                return None
             try:
-                proc = subprocess.run(
-                    ["git", "-C", str(self.repo_path), "show", f"{sha}:{path}"],
-                    capture_output=True,
-                    text=True,
-                    timeout=5,
-                    check=False,
-                )
-                if proc.returncode == 0:
-                    return proc.stdout
-            except (OSError, subprocess.TimeoutExpired):
+                with tempfile.TemporaryDirectory(prefix="ca-git-") as tmp:
+                    empty = Path(tmp)
+                    size = run_hardened_git(self.repo_path, ["cat-file", "-s", f"{sha}:{path}"], empty, timeout=5)
+                    if int(str(size.stdout).strip()) > 1_000_000:
+                        return None
+                    proc = run_hardened_git(
+                        self.repo_path, ["cat-file", "blob", f"{sha}:{path}"], empty, timeout=5, text=False
+                    )
+                    return proc.stdout.decode("utf-8") if isinstance(proc.stdout, bytes) else None
+            except (OSError, ValueError, UnicodeDecodeError, subprocess.SubprocessError):
                 return None
 
         return None

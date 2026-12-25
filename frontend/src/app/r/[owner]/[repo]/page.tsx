@@ -6,6 +6,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import { ArchitectureGraph } from "@/components/app/ArchitectureGraph";
 import { OrbLoader } from "@/components/app/OrbLoader";
 import { RepoShell } from "@/components/app/RepoShell";
+import { RepositoryIntroduction } from "@/components/app/RepositoryIntroduction";
 import {
   apiFetch,
   type ArchitectureResponse,
@@ -26,13 +27,13 @@ export default function RepositoryGraphHomePage({
   const [commits, setCommits] = useState<CommitItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
-  const [transitionDone, setTransitionDone] = useState(false);
+  const [transitionDone, setTransitionDone] = useState(true);
 
   const byNamePath = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
   const handleTransitionComplete = useCallback(() => setTransitionDone(true), []);
 
   useEffect(() => {
-    setTransitionDone(false);
+    setTransitionDone(true);
   }, [byNamePath]);
 
   const loadRepo = useCallback(async () => {
@@ -41,18 +42,17 @@ export default function RepositoryGraphHomePage({
       setDetail(res);
       setError(null);
       if (res.snapshot.status === "ready" || res.snapshot.status === "partial") {
-        const [archRes, treeRes, commitsRes] = await Promise.all([
-          apiFetch<ArchitectureResponse>(`/api/repositories/by-name/${byNamePath}/architecture`),
-          apiFetch<{ items: TreeFileItem[] }>(`/api/repositories/by-name/${byNamePath}/tree?limit=500`).catch(
-            () => ({ items: [] as TreeFileItem[] })
-          ),
-          apiFetch<{ items: CommitItem[] }>(`/api/repositories/by-name/${byNamePath}/commits?limit=30`).catch(
-            () => ({ items: [] as CommitItem[] })
-          ),
-        ]);
+        const sha = encodeURIComponent(res.snapshot.commit_sha);
+        const archRes = await apiFetch<ArchitectureResponse>(
+          `/api/repositories/by-name/${byNamePath}/architecture?sha=${sha}`
+        );
         setArch(archRes);
-        setTreeItems(treeRes.items || []);
-        setCommits(commitsRes.items || []);
+        void apiFetch<{ items: TreeFileItem[] }>(
+          `/api/repositories/by-name/${byNamePath}/tree?limit=500&sha=${sha}`
+        ).then(r => setTreeItems(r.items || [])).catch(() => setTreeItems([]));
+        void apiFetch<{ items: CommitItem[] }>(
+          `/api/repositories/by-name/${byNamePath}/commits?limit=30&sha=${sha}`
+        ).then(r => setCommits(r.items || [])).catch(() => setCommits([]));
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not load repository.");
@@ -217,6 +217,7 @@ export default function RepositoryGraphHomePage({
           />
         )}
       </div>
+      <RepositoryIntroduction owner={owner} repo={repo} sha={snap.commit_sha} />
     </RepoShell>
   );
 }

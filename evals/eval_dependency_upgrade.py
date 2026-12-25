@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+
 import pytest
 
 from commit_archaeology.verdicts.base import Verdict
@@ -56,14 +57,62 @@ CASES = [
 
 def _build_engine() -> DependencyUpgradeEngine:
     manifest_commits = [
-        ("sha1", "chore: init deps", "2024-01-01T00:00:00Z", "package.json", _pkg_json({"axios": "1.0.0", "lodash": "4.17.0", "react": "18.0.0", "webpack": "5.0.0", "chalk": "4.0.0"})),
-        ("sha2", "chore: bump axios", "2024-01-10T00:00:00Z", "package.json", _pkg_json({"axios": "1.6.0", "lodash": "4.17.0", "react": "18.0.0", "webpack": "5.0.0", "chalk": "4.0.0"})),
-        ("sha3", "chore: bump lodash", "2024-01-20T00:00:00Z", "package.json", _pkg_json({"axios": "1.6.0", "lodash": "4.18.0", "react": "18.0.0", "webpack": "5.0.0", "chalk": "4.0.0"})),
-        ("sha4", "chore: bump react", "2024-02-01T00:00:00Z", "package.json", _pkg_json({"axios": "1.6.0", "lodash": "4.18.0", "react": "18.2.0", "webpack": "5.0.0", "chalk": "4.0.0"})),
-        ("sha5", "chore: bump webpack", "2024-02-15T00:00:00Z", "package.json", _pkg_json({"axios": "1.6.0", "lodash": "4.18.0", "react": "18.2.0", "webpack": "5.89.0", "chalk": "4.0.0"})),
-        ("sha6", "chore: bump chalk", "2024-03-01T00:00:00Z", "package.json", _pkg_json({"axios": "1.6.0", "lodash": "4.18.0", "react": "18.2.0", "webpack": "5.89.0", "chalk": "5.0.0"})),
-        ("sha7", "chore: init py deps", "2024-01-01T00:00:00Z", "requirements.txt", "requests==2.28.0\npytest==7.0.0\nflask==2.2.0\n"),
-        ("sha8", "chore: bump py deps", "2024-03-10T00:00:00Z", "requirements.txt", "requests==2.31.0\npytest==8.0.0\nflask==3.0.0\n"),
+        (
+            "sha1",
+            "chore: init deps",
+            "2024-01-01T00:00:00Z",
+            "package.json",
+            _pkg_json({"axios": "1.0.0", "lodash": "4.17.0", "react": "18.0.0", "webpack": "5.0.0", "chalk": "4.0.0"}),
+        ),
+        (
+            "sha2",
+            "chore: bump axios",
+            "2024-01-10T00:00:00Z",
+            "package.json",
+            _pkg_json({"axios": "1.6.0", "lodash": "4.17.0", "react": "18.0.0", "webpack": "5.0.0", "chalk": "4.0.0"}),
+        ),
+        (
+            "sha3",
+            "chore: bump lodash",
+            "2024-01-20T00:00:00Z",
+            "package.json",
+            _pkg_json({"axios": "1.6.0", "lodash": "4.18.0", "react": "18.0.0", "webpack": "5.0.0", "chalk": "4.0.0"}),
+        ),
+        (
+            "sha4",
+            "chore: bump react",
+            "2024-02-01T00:00:00Z",
+            "package.json",
+            _pkg_json({"axios": "1.6.0", "lodash": "4.18.0", "react": "18.2.0", "webpack": "5.0.0", "chalk": "4.0.0"}),
+        ),
+        (
+            "sha5",
+            "chore: bump webpack",
+            "2024-02-15T00:00:00Z",
+            "package.json",
+            _pkg_json({"axios": "1.6.0", "lodash": "4.18.0", "react": "18.2.0", "webpack": "5.89.0", "chalk": "4.0.0"}),
+        ),
+        (
+            "sha6",
+            "chore: bump chalk",
+            "2024-03-01T00:00:00Z",
+            "package.json",
+            _pkg_json({"axios": "1.6.0", "lodash": "4.18.0", "react": "18.2.0", "webpack": "5.89.0", "chalk": "5.0.0"}),
+        ),
+        (
+            "sha7",
+            "chore: init py deps",
+            "2024-01-01T00:00:00Z",
+            "requirements.txt",
+            "requests==2.28.0\npytest==7.0.0\nflask==2.2.0\n",
+        ),
+        (
+            "sha8",
+            "chore: bump py deps",
+            "2024-03-10T00:00:00Z",
+            "requirements.txt",
+            "requests==2.31.0\npytest==8.0.0\nflask==3.0.0\n",
+        ),
     ]
     subsequent_by_since = {
         "2024-02-01T00:00:00Z": [("fix1", "fix: react hydration crash", "2024-02-03T00:00:00Z")],

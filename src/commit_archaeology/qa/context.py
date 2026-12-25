@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from html import escape
 from typing import Any
 
 MAX_CONTEXT_TOKENS = 10_000
@@ -47,9 +48,13 @@ def _format_untrusted_record(rec: dict[str, Any], index: int) -> str:
     snippet = str(rec.get("snippet") or "").strip()
     path = str(rec.get("path") or "")
     loc = f"{path}:{rec['line_start']}" if path and rec.get("line_start") else path or rec.get("commit_sha", "")
+    snippet = escape(snippet, quote=False)
+    loc = escape(str(loc), quote=True)
+    record_type = escape(str(rec["record_type"]), quote=True)
+    record_id = escape(str(rec["record_id"]), quote=True)
     return (
         f'<untrusted_repo_data citation_index="{index}" '
-        f'record_type="{rec["record_type"]}" record_id="{rec["record_id"]}" loc="{loc}">\n'
+        f'record_type="{record_type}" record_id="{record_id}" loc="{loc}">\n'
         f"{snippet}\n"
         "</untrusted_repo_data>"
     )

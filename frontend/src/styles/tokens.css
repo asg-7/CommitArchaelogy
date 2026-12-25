@@ -38,6 +38,12 @@
   --accent-structure: var(--verdigris);
   --accent-history: var(--ochre);
   --accent-alert: var(--madder);
+  --accent-graph: #A78BFA;
+  --accent-graph-soft: rgba(167, 139, 250, 0.16);
+  --accent-graph-border: rgba(167, 139, 250, 0.34);
+  --edge-idle: #3A3545;
+  --edge-incoming: #8FB8F8;
+  --edge-outgoing: #C4A1FA;
 
   /* Typography */
   --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Space Grotesk", sans-serif;

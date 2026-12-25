@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     llm_provider: str = "none"  # none | openai | anthropic | gemini
     llm_model: str = ""
     llm_api_key: str = ""
-    admin_token: str = "dev-admin-token"
+    admin_token: str = ""
     rate_limit_submit_per_min: int = 15
     rate_limit_ask_per_min: int = 30
     max_parsed_files: int = MAX_PARSED_FILES

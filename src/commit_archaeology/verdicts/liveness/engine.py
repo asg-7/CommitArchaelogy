@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Literal, Mapping
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from typing import Any, Literal
 
 from commit_archaeology.verdicts.base import Evidence, Verdict
 
@@ -22,9 +23,9 @@ def evaluate_signals(
     now: datetime | None = None,
 ) -> Verdict:
     """Apply deterministic verdict rules to extracted LivenessSignals."""
-    ref_now = now if now is not None else datetime.now(timezone.utc)
+    ref_now = now if now is not None else datetime.now(UTC)
     if ref_now.tzinfo is None:
-        ref_now = ref_now.replace(tzinfo=timezone.utc)
+        ref_now = ref_now.replace(tzinfo=UTC)
     computed_at = ref_now.isoformat()
 
     evidence: list[Evidence] = []
@@ -90,11 +91,7 @@ def evaluate_signals(
         )
 
     # Determine the freshest human activity age (commit or merged PR).
-    activity_ages = [
-        age
-        for age in (signals.last_human_commit_days, signals.last_merged_pr_days)
-        if age is not None
-    ]
+    activity_ages = [age for age in (signals.last_human_commit_days, signals.last_merged_pr_days) if age is not None]
     if not activity_ages:
         if signals.last_release_days is not None:
             activity_ages.append(signals.last_release_days)
@@ -116,9 +113,8 @@ def evaluate_signals(
     freshest_days = min(activity_ages)
 
     # Rule 3: ACTIVE
-    if (
-        (signals.last_human_commit_days is not None and signals.last_human_commit_days <= config.active_max_days)
-        or (signals.last_merged_pr_days is not None and signals.last_merged_pr_days <= config.active_pr_max_days)
+    if (signals.last_human_commit_days is not None and signals.last_human_commit_days <= config.active_max_days) or (
+        signals.last_merged_pr_days is not None and signals.last_merged_pr_days <= config.active_pr_max_days
     ):
         confidence: Literal["high", "medium", "low"] = (
             "high"
@@ -141,15 +137,15 @@ def evaluate_signals(
         )
 
     # Rule 4: SLOWING
-    if (
-        freshest_days <= config.slowing_max_days
-        or (signals.last_merged_pr_days is not None and signals.last_merged_pr_days <= config.slowing_pr_max_days)
+    if freshest_days <= config.slowing_max_days or (
+        signals.last_merged_pr_days is not None and signals.last_merged_pr_days <= config.slowing_pr_max_days
     ):
         confidence = "medium"
-        if signals.median_first_response_days is not None and signals.median_first_response_days > config.slow_response_min_days:
-            caveats.append(
-                f"Median first response time is {signals.median_first_response_days:.1f} days."
-            )
+        if (
+            signals.median_first_response_days is not None
+            and signals.median_first_response_days > config.slow_response_min_days
+        ):
+            caveats.append(f"Median first response time is {signals.median_first_response_days:.1f} days.")
         return Verdict(
             verdict="SLOWING",
             confidence=confidence,
@@ -181,7 +177,10 @@ def evaluate_signals(
     return Verdict(
         verdict="DEAD",
         confidence="high" if signals.last_human_commit_days is not None else "medium",
-        summary=f"Repository shows no human activity in the last {config.stale_max_days} days ({freshest_days:.1f}d ago).",
+        summary=(
+            f"Repository shows no human activity in the last {config.stale_max_days} days "
+            f"({freshest_days:.1f}d ago)."
+        ),
         evidence=evidence,
         caveats=caveats,
         snapshot_sha=snapshot_sha,

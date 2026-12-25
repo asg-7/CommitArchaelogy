@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -81,7 +81,7 @@ def test_detect_revert_from_commit_message(pg_url: str) -> None:
     with connect_db(pg_url) as conn:
         ensure_schema(conn)
         repo_id, snap_id = _seed_repo_and_snapshot(conn, "test/revert_msg")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         orig_sha = "1111111111111111111111111111111111111111"
         rev_sha = "2222222222222222222222222222222222222222"
         _insert_commit(conn, snap_id, orig_sha, "Add risky caching", now - timedelta(days=2))
@@ -136,7 +136,7 @@ def test_detect_revert_from_merged_pr_within_30_days(pg_url: str) -> None:
     with connect_db(pg_url) as conn:
         ensure_schema(conn)
         repo_id, _ = _seed_repo_and_snapshot(conn, "test/revert_pr")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         orig_sha = "aaaaaaa000000000000000000000000000000000"
         rev_sha = "bbbbbbb000000000000000000000000000000000"
 
@@ -151,7 +151,9 @@ def test_detect_revert_from_merged_pr_within_30_days(pg_url: str) -> None:
             )
             pr1_id = cur.fetchone()["id"]
             cur.execute("INSERT INTO pr_commit (pr_id, commit_sha) VALUES (%s, %s)", (pr1_id, orig_sha))
-            cur.execute("INSERT INTO pr_file (pr_id, path, additions, deletions) VALUES (%s, 'src/cache.py', 20, 0)", (pr1_id,))
+            cur.execute(
+                "INSERT INTO pr_file (pr_id, path, additions, deletions) VALUES (%s, 'src/cache.py', 20, 0)", (pr1_id,)
+            )
 
             cur.execute(
                 """
@@ -163,7 +165,9 @@ def test_detect_revert_from_merged_pr_within_30_days(pg_url: str) -> None:
             )
             pr2_id = cur.fetchone()["id"]
             cur.execute("INSERT INTO pr_commit (pr_id, commit_sha) VALUES (%s, %s)", (pr2_id, rev_sha))
-            cur.execute("INSERT INTO pr_file (pr_id, path, additions, deletions) VALUES (%s, 'src/cache.py', 0, 20)", (pr2_id,))
+            cur.execute(
+                "INSERT INTO pr_file (pr_id, path, additions, deletions) VALUES (%s, 'src/cache.py', 0, 20)", (pr2_id,)
+            )
         conn.commit()
 
         links = detect_reverts(repo_id, conn)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 
 def _is_psycopg_conn(conn: Any) -> bool:
@@ -13,14 +13,17 @@ def _row_val(row: Any, key: str, idx: int) -> Any:
     return row[idx]
 
 
-def get_manifest_commits(conn: Any, repo_id: Any, snapshot_id: Any = None) -> List[Dict[str, Any]]:
+def get_manifest_commits(conn: Any, repo_id: Any, snapshot_id: Any = None) -> list[dict[str, Any]]:
     """Find commits that touched manifest files."""
     if _is_psycopg_conn(conn):
         if snapshot_id is not None:
             query = """
-                SELECT c.sha, c.message, c.authored_at AS date, cf.path, '' AS patch
+                SELECT c.sha, c.message, c.authored_at AS date, cf.path,
+                       COALESCE(m.content_text, '') AS patch
                 FROM commits c
                 JOIN commit_files cf ON c.sha = cf.commit_sha AND c.snapshot_id = cf.snapshot_id
+                LEFT JOIN snapshot_manifest_versions m
+                  ON m.snapshot_id = c.snapshot_id AND m.commit_sha = c.sha AND m.path = cf.path
                 WHERE c.snapshot_id = %s AND (
                     cf.path LIKE '%%package.json' OR
                     cf.path LIKE '%%pyproject.toml' OR
@@ -46,11 +49,11 @@ def get_manifest_commits(conn: Any, repo_id: Any, snapshot_id: Any = None) -> Li
                 ORDER BY c.authored_at ASC NULLS LAST
             """
             rows = conn.execute(query).fetchall()
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         for row in rows:
             dt = _row_val(row, "date", 2)
             date_str = dt.isoformat() if hasattr(dt, "isoformat") else str(dt or "")
-            item: Dict[str, Any] = {
+            item: dict[str, Any] = {
                 "sha": _row_val(row, "sha", 0),
                 "message": _row_val(row, "message", 1),
                 "date": date_str,
@@ -97,7 +100,7 @@ def get_manifest_commits(conn: Any, repo_id: Any, snapshot_id: Any = None) -> Li
 
 def get_subsequent_commits(
     conn: Any, repo_id: Any, since_date: str, until_date: str, snapshot_id: Any = None
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     if _is_psycopg_conn(conn):
         if snapshot_id is not None:
             query = """
@@ -120,7 +123,9 @@ def get_subsequent_commits(
             {
                 "sha": _row_val(r, "sha", 0),
                 "message": _row_val(r, "message", 1),
-                "date": r["date"].isoformat() if isinstance(r, dict) and hasattr(r.get("date"), "isoformat") else str(_row_val(r, "date", 2)),
+                "date": r["date"].isoformat()
+                if isinstance(r, dict) and hasattr(r.get("date"), "isoformat")
+                else str(_row_val(r, "date", 2)),
             }
             for r in rows
         ]
@@ -140,14 +145,11 @@ def get_subsequent_commits(
     ]
 
 
-def get_reverts_for_repo(conn: Any, repo_id: Any) -> List[Tuple[str, str]]:
+def get_reverts_for_repo(conn: Any, repo_id: Any) -> list[tuple[str, str]]:
     if _is_psycopg_conn(conn):
         query = "SELECT revert_sha, reverted_sha FROM commit_revert WHERE repo_id = %s"
-        try:
-            rows = conn.execute(query, (repo_id,)).fetchall()
-            return [(_row_val(r, "revert_sha", 0), _row_val(r, "reverted_sha", 1)) for r in rows]
-        except Exception:
-            return []
+        rows = conn.execute(query, (repo_id,)).fetchall()
+        return [(_row_val(r, "revert_sha", 0), _row_val(r, "reverted_sha", 1)) for r in rows]
 
     query = "SELECT revert_sha, reverted_sha FROM commit_revert WHERE repo_id = ?"
     cursor = conn.cursor()

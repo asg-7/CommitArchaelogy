@@ -126,7 +126,7 @@ class GeminiAdapter:
     def generate(self, system_prompt: str, user_prompt: str) -> AdapterResponse:
         resp = httpx.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:generateContent",
-            params={"key": self._api_key},
+            headers={"x-goog-api-key": self._api_key},
             json={
                 "systemInstruction": {"parts": [{"text": system_prompt}]},
                 "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],

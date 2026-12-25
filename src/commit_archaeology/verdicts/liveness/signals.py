@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from statistics import median
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from .bots import is_bot_author
 
@@ -15,7 +16,7 @@ def parse_iso_datetime(value: str | datetime | None) -> datetime | None:
     if value is None:
         return None
     if isinstance(value, datetime):
-        return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
     text = str(value).strip()
     if not text:
         return None
@@ -25,7 +26,7 @@ def parse_iso_datetime(value: str | datetime | None) -> datetime | None:
         dt = datetime.fromisoformat(text)
     except ValueError:
         return None
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
 def _days_since(dt: datetime | None, now: datetime) -> float | None:
@@ -84,9 +85,9 @@ def extract_signals(
     contributor_window_days: int = 180,
 ) -> LivenessSignals:
     """Compute Repo Liveness signals from raw repository records."""
-    ref_now = now if now is not None else datetime.now(timezone.utc)
+    ref_now = now if now is not None else datetime.now(UTC)
     if ref_now.tzinfo is None:
-        ref_now = ref_now.replace(tzinfo=timezone.utc)
+        ref_now = ref_now.replace(tzinfo=UTC)
     window_start = ref_now - timedelta(days=contributor_window_days)
 
     total_commits = 0
@@ -194,13 +195,13 @@ def extract_signals(
         median_first_response_days=median_first_response,
         distinct_contributors_180d=len(contributors_180d),
         archived=bool(archived),
-        last_human_commit_days=round(_days_since(last_human_commit_dt, ref_now), 1)
+        last_human_commit_days=round(_days_since(last_human_commit_dt, ref_now) or 0.0, 1)
         if last_human_commit_dt
         else None,
-        last_merged_pr_days=round(_days_since(last_merged_pr_dt, ref_now), 1)
+        last_merged_pr_days=round(_days_since(last_merged_pr_dt, ref_now) or 0.0, 1)
         if last_merged_pr_dt
         else None,
-        last_release_days=round(_days_since(last_release_dt, ref_now), 1)
+        last_release_days=round(_days_since(last_release_dt, ref_now) or 0.0, 1)
         if last_release_dt
         else None,
         total_commits_seen=total_commits,

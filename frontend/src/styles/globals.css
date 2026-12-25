@@ -420,3 +420,43 @@ html.js .ca-reveal-item[data-revealed="false"] {
     opacity: 1;
   }
 }
+
+.workspace-mode-selector {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--soil-1);
+  border-radius: 999px;
+  pointer-events: auto;
+  touch-action: pan-y;
+  user-select: none;
+}
+.workspace-mode-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 10px) / 3);
+  background: var(--accent-graph-soft);
+  border: 1px solid var(--accent-graph-border);
+  border-radius: 999px;
+  transition: transform 260ms cubic-bezier(.2, 1.25, .4, 1);
+  pointer-events: none;
+}
+.workspace-mode-selector button {
+  position: relative;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dust);
+  font: 500 .79rem var(--font-sans);
+  cursor: pointer;
+}
+.workspace-mode-selector button[aria-selected="true"] { color: var(--bone); }
+.workspace-mode-selector button:focus-visible { outline: 2px solid var(--accent-graph); }
+@media (prefers-reduced-motion: reduce) {
+  .workspace-mode-indicator { transition: none; }
+}
