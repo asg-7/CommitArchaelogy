@@ -1,68 +1,120 @@
 "use client";
 
 import {
+  Activity,
+  ChevronDown,
+  ChevronRight,
+  Clock,
   ExternalLink,
+  FileCode2,
+  Folder,
+  FolderOpen,
   Maximize2,
+  Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
+  Settings,
+  Sparkles,
   X,
+  Zap,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { EvidenceChip } from "@/components/ui/EvidenceChip";
-import type {
-  ArchitectureComponent,
-  ArchitectureConnection,
-  ArchitectureResponse,
+import { StrataTimeline } from "@/components/app/StrataTimeline";
+import {
+  apiFetch,
+  type ArchitectureComponent,
+  type ArchitectureConnection,
+  type ArchitectureResponse,
+  type CommitItem,
+  type TreeFileItem,
 } from "@/lib/api";
 
 interface ArchitectureGraphProps {
   owner: string;
   repo: string;
   data: ArchitectureResponse;
+  treeItems?: TreeFileItem[];
+  commits?: CommitItem[];
 }
 
-const EDGE_VERB: Record<string, string> = {
-  imports: "imports",
-  renders: "renders",
-  calls: "calls",
-  tested_by: "tested by",
-  possible_test_for: "possible test",
-  references: "references",
-};
+interface TreeFolderNode {
+  name: string;
+  path: string;
+  folders: Map<string, TreeFolderNode>;
+  files: Array<{ name: string; path: string; componentId?: string }>;
+}
 
-const PILL_W = 196;
-const PILL_H = 54;
-const PILL_GAP_Y = 18;
-const GROUP_PAD_X = 18;
-const GROUP_HEADER_H = 38;
-const GROUP_GAP_X = 76;
-const GROUP_GAP_Y = 36;
+const CANVAS_W = 1120;
+const CANVAS_H = 700;
 
-export function ArchitectureGraph({ owner, repo, data }: ArchitectureGraphProps) {
+function formatRelativeTime(isoDate?: string): string {
+  if (!isoDate) return "Latest snapshot";
+  const ts = new Date(isoDate).getTime();
+  if (Number.isNaN(ts)) return "Latest snapshot";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return "just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days}d ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months} month${months === 1 ? "" : "s"} ago`;
+  const years = Math.floor(months / 12);
+  return `${years} year${years === 1 ? "" : "s"} ago`;
+}
+
+function folderLabel(filePath: string): string {
+  const parts = filePath.split("/");
+  if (parts.length <= 1) return "root";
+  return parts.slice(0, -1).join("/");
+}
+
+function languageRoleLabel(lang: string, fileName: string): string {
+  const lower = lang.toLowerCase();
+  if (lower === "tsx" || lower === "jsx") return "React Component";
+  if (lower === "typescript") return fileName.startsWith("use") ? "TypeScript Hook" : "TypeScript Module";
+  if (lower === "javascript") return "JavaScript Module";
+  if (lower === "python") return "Python Module";
+  return `${lang || "Source"} File`;
+}
+
+export function ArchitectureGraph({
+  owner,
+  repo,
+  data,
+  treeItems = [],
+  commits = [],
+}: ArchitectureGraphProps) {
+  const router = useRouter();
   const basePath = `/r/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
 
-  const [query, setQuery] = useState("");
-  const [relFilter, setRelFilter] = useState<string>("all");
-  const [showUncertain, setShowUncertain] = useState<boolean>(true);
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [mode, setMode] = useState<"structure" | "investigation" | "evolution">("structure");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [fileQuery, setFileQuery] = useState("");
+  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
   const [hoveredCompId, setHoveredCompId] = useState<string | null>(null);
-  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [selectedCompId, setSelectedCompId] = useState<string | null>(null);
-  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-  const [zoom, setZoom] = useState<number>(1);
-  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-
-  const filteredConnections = useMemo(() => {
-    return data.connections.filter((c) => {
-      if (!showUncertain && c.resolution_status !== "direct_static") return false;
-      if (relFilter !== "all" && c.edge_type !== relFilter) return false;
-      return true;
-    });
-  }, [data.connections, relFilter, showUncertain]);
+  const [showHints, setShowHints] = useState(true);
+  const [quickQuestion, setQuickQuestion] = useState("");
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [fileCommitMap, setFileCommitMap] = useState<Record<string, CommitItem | null>>({});
+  const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+  });
 
   const compById = useMemo(() => {
     const m = new Map<string, ArchitectureComponent>();
@@ -70,8 +122,217 @@ export function ArchitectureGraph({ owner, repo, data }: ArchitectureGraphProps)
     return m;
   }, [data.components]);
 
+  const compByPath = useMemo(() => {
+    const m = new Map<string, ArchitectureComponent>();
+    for (const c of data.components) m.set(c.path, c);
+    return m;
+  }, [data.components]);
+
+  // Degree map for ranking hubs
+  const degreeMap = useMemo(() => {
+    const deg = new Map<string, number>();
+    for (const c of data.components) deg.set(c.id, 0);
+    for (const e of data.connections) {
+      deg.set(e.source_id, (deg.get(e.source_id) || 0) + 1);
+      deg.set(e.target_id, (deg.get(e.target_id) || 0) + 1);
+    }
+    return deg;
+  }, [data.components, data.connections]);
+
+  // Default central component (highest degree)
+  const defaultHubId = useMemo(() => {
+    if (data.components.length === 0) return null;
+    let best = data.components[0];
+    let bestDeg = degreeMap.get(best.id) || 0;
+    for (const c of data.components) {
+      const d = degreeMap.get(c.id) || 0;
+      if (d > bestDeg) {
+        best = c;
+        bestDeg = d;
+      }
+    }
+    return best.id;
+  }, [data.components, degreeMap]);
+
+  // Pre-select the central hub on initial load
+  useEffect(() => {
+    if (!selectedCompId && defaultHubId) {
+      setSelectedCompId(defaultHubId);
+    }
+  }, [defaultHubId, selectedCompId]);
+
+  // Keep visible graph clean (up to 52 highest-degree nodes + selected node + its neighbors)
+  const visibleData = useMemo(() => {
+    const maxNodes = 52;
+    const ranked = [...data.components].sort(
+      (a, b) => (degreeMap.get(b.id) || 0) - (degreeMap.get(a.id) || 0) || a.path.localeCompare(b.path)
+    );
+    const keepIds = new Set<string>(ranked.slice(0, maxNodes).map((c) => c.id));
+    if (selectedCompId && compById.has(selectedCompId)) {
+      keepIds.add(selectedCompId);
+      for (const e of data.connections) {
+        if (e.source_id === selectedCompId) keepIds.add(e.target_id);
+        if (e.target_id === selectedCompId) keepIds.add(e.source_id);
+      }
+    }
+    const nodes = data.components.filter((c) => keepIds.has(c.id));
+    const edges = data.connections.filter((e) => keepIds.has(e.source_id) && keepIds.has(e.target_id));
+    return { nodes, edges, keepIds };
+  }, [data.components, data.connections, degreeMap, selectedCompId, compById]);
+
+  // Deterministic force-directed spatial constellation layout
+  const layout = useMemo(() => {
+    const nodes = visibleData.nodes;
+    const edges = visibleData.edges;
+    const pos = new Map<string, { x: number; y: number; r: number }>();
+    if (nodes.length === 0) return { pos, edges };
+
+    const sorted = [...nodes].sort(
+      (a, b) => (degreeMap.get(b.id) || 0) - (degreeMap.get(a.id) || 0) || a.path.localeCompare(b.path)
+    );
+
+    const cx = CANVAS_W / 2;
+    const cy = CANVAS_H / 2 - 24;
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+    const state = sorted.map((c, idx) => {
+      const deg = degreeMap.get(c.id) || 0;
+      const radius = idx === 0 ? 0 : 88 + Math.sqrt(idx) * 64;
+      const angle = idx * goldenAngle;
+      return {
+        id: c.id,
+        x: cx + Math.cos(angle) * radius,
+        y: cy + Math.sin(angle) * radius * 0.72,
+        vx: 0,
+        vy: 0,
+        deg,
+        r: Math.min(13, Math.max(6.5, 6 + Math.sqrt(deg) * 1.45)),
+      };
+    });
+
+    const idxById = new Map<string, number>();
+    state.forEach((n, i) => idxById.set(n.id, i));
+
+    // Deterministic relaxation
+    const iterations = 130;
+    for (let step = 0; step < iterations; step++) {
+      const alpha = 1 - step / iterations;
+      // Repulsion
+      for (let i = 0; i < state.length; i++) {
+        for (let j = i + 1; j < state.length; j++) {
+          const a = state[i];
+          const b = state[j];
+          let dx = b.x - a.x;
+          let dy = b.y - a.y;
+          const distSq = dx * dx + dy * dy + 0.01;
+          const dist = Math.sqrt(distSq);
+          const minDist = 148;
+          if (dist < 380) {
+            const rep = ((minDist * minDist) / distSq) * 1.15 * alpha;
+            dx = (dx / dist) * rep;
+            dy = (dy / dist) * rep;
+            a.vx -= dx;
+            a.vy -= dy;
+            b.vx += dx;
+            b.vy += dy;
+          }
+        }
+      }
+
+      // Spring attraction along edges
+      for (const e of edges) {
+        const si = idxById.get(e.source_id);
+        const ti = idxById.get(e.target_id);
+        if (si === undefined || ti === undefined) continue;
+        const a = state[si];
+        const b = state[ti];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const targetDist = 215;
+        const force = ((dist - targetDist) / dist) * 0.055 * alpha;
+        a.vx += dx * force;
+        a.vy += dy * force;
+        b.vx -= dx * force;
+        b.vy -= dy * force;
+      }
+
+      // Gentle center gravity + bottom-left summary card avoidance
+      for (const n of state) {
+        const pull = (0.0055 + Math.min(0.012, n.deg * 0.0012)) * alpha;
+        n.vx += (cx - n.x) * pull;
+        n.vy += (cy - n.y) * pull;
+
+        // Nudge nodes out of the bottom-left summary card zone
+        if (n.x < 480 && n.y > CANVAS_H - 185) {
+          n.vy -= 4.2 * alpha;
+          n.vx += 2.2 * alpha;
+        }
+
+        n.x += Math.max(-22, Math.min(22, n.vx));
+        n.y += Math.max(-22, Math.min(22, n.vy));
+        n.vx *= 0.65;
+        n.vy *= 0.65;
+
+        n.x = Math.max(96, Math.min(CANVAS_W - 175, n.x));
+        n.y = Math.max(82, Math.min(CANVAS_H - 125, n.y));
+      }
+    }
+
+    // Post-layout label-box separation pass for clearer pills
+    for (let pass = 0; pass < 16; pass++) {
+      for (let i = 0; i < state.length; i++) {
+        for (let j = i + 1; j < state.length; j++) {
+          const a = state[i];
+          const b = state[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const absX = Math.abs(dx);
+          const absY = Math.abs(dy);
+          if (absX < 105 && absY < 48) {
+            const pushY = (48 - absY) * 0.35;
+            const pushX = (105 - absX) * 0.18;
+            const sy = dy >= 0 ? 1 : -1;
+            const sx = dx >= 0 ? 1 : -1;
+            a.y = Math.max(82, a.y - sy * pushY);
+            b.y = Math.min(CANVAS_H - 125, b.y + sy * pushY);
+            a.x = Math.max(96, a.x - sx * pushX);
+            b.x = Math.min(CANVAS_W - 175, b.x + sx * pushX);
+          }
+        }
+      }
+    }
+
+    for (const n of state) {
+      pos.set(n.id, { x: n.x, y: n.y, r: n.r });
+    }
+    return { pos, edges };
+  }, [visibleData, degreeMap]);
+
+  // Active focus from hover OR locked selection
+  const activeCompId = hoveredCompId || selectedCompId;
+
+  const { litEdges, litIncomingNodes, litOutgoingNodes } = useMemo(() => {
+    const eSet = new Set<string>();
+    const inNodes = new Set<string>();
+    const outNodes = new Set<string>();
+    if (!activeCompId) {
+      return { litEdges: eSet, litIncomingNodes: inNodes, litOutgoingNodes: outNodes };
+    }
+    for (const e of layout.edges) {
+      if (e.target_id === activeCompId) {
+        eSet.add(e.id);
+        inNodes.add(e.source_id);
+      } else if (e.source_id === activeCompId) {
+        eSet.add(e.id);
+        outNodes.add(e.target_id);
+      }
+    }
+    return { litEdges: eSet, litIncomingNodes: inNodes, litOutgoingNodes: outNodes };
+  }, [activeCompId, layout.edges]);
+
   const searchMatches = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = fileQuery.trim().toLowerCase();
     if (!q) return null;
     const matched = new Set<string>();
     for (const c of data.components) {
@@ -84,828 +345,1526 @@ export function ArchitectureGraph({ owner, repo, data }: ArchitectureGraphProps)
       }
     }
     return matched;
-  }, [data.components, query]);
+  }, [data.components, fileQuery]);
 
-  // Arrange groups in a clean 2D directional grid (max 3 columns of groups)
-  const layout = useMemo(() => {
-    const groups = [...data.groups].sort((a, b) => b.edge_count - a.edge_count || a.name.localeCompare(b.name));
-    const cols = Math.min(3, Math.max(1, groups.length));
-    const colHeights = new Array(cols).fill(24);
-    const groupBoxes: Array<{
-      name: string;
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      collapsed: boolean;
-      componentCount: number;
-      edgeCount: number;
-      items: Array<ArchitectureComponent & { x: number; y: number }>;
-    }> = [];
-    const nodePos = new Map<string, { x: number; y: number; cx: number; cy: number; collapsedToGroup?: string }>();
-    const groupPos = new Map<string, { cx: number; cy: number }>();
+  // Build hierarchical file tree for left sidebar
+  const fileTreeRoot = useMemo(() => {
+    const root: TreeFolderNode = { name: "", path: "", folders: new Map(), files: [] };
+    const sourcePaths =
+      treeItems.length > 0
+        ? treeItems.map((t) => t.path)
+        : data.components.map((c) => c.path);
 
-    const groupW = PILL_W + GROUP_PAD_X * 2;
+    const q = fileQuery.trim().toLowerCase();
+    const filtered = q ? sourcePaths.filter((p) => p.toLowerCase().includes(q)) : sourcePaths;
 
-    for (const g of groups) {
-      // Pick shortest column so the canvas stays balanced
-      let colIdx = 0;
-      for (let i = 1; i < cols; i++) {
-        if (colHeights[i] < colHeights[colIdx]) colIdx = i;
-      }
-      const gx = 28 + colIdx * (groupW + GROUP_GAP_X);
-      const gy = colHeights[colIdx];
-      const collapsed = Boolean(collapsedGroups[g.name]);
-
-      const comps = g.component_ids
-        .map((id) => compById.get(id))
-        .filter((c): c is ArchitectureComponent => Boolean(c));
-
-      const items: Array<ArchitectureComponent & { x: number; y: number }> = [];
-      let gh = GROUP_HEADER_H + 14;
-      if (!collapsed) {
-        comps.forEach((c, idx) => {
-          const px = gx + GROUP_PAD_X;
-          const py = gy + GROUP_HEADER_H + idx * (PILL_H + PILL_GAP_Y);
-          items.push({ ...c, x: px, y: py });
-          nodePos.set(c.id, {
-            x: px,
-            y: py,
-            cx: px + PILL_W / 2,
-            cy: py + PILL_H / 2,
-          });
-        });
-        gh = GROUP_HEADER_H + comps.length * PILL_H + Math.max(0, comps.length - 1) * PILL_GAP_Y + 18;
-      } else {
-        gh = GROUP_HEADER_H + 26;
-        for (const c of comps) {
-          nodePos.set(c.id, {
-            x: gx,
-            y: gy,
-            cx: gx + groupW / 2,
-            cy: gy + gh / 2,
-            collapsedToGroup: g.name,
+    for (const p of filtered.slice(0, 260)) {
+      const parts = p.split("/").filter(Boolean);
+      let curr = root;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const seg = parts[i];
+        if (!curr.folders.has(seg)) {
+          curr.folders.set(seg, {
+            name: seg,
+            path: parts.slice(0, i + 1).join("/"),
+            folders: new Map(),
+            files: [],
           });
         }
+        curr = curr.folders.get(seg)!;
       }
-
-      groupPos.set(g.name, { cx: gx + groupW / 2, cy: gy + gh / 2 });
-      groupBoxes.push({
-        name: g.name,
-        x: gx,
-        y: gy,
-        w: groupW,
-        h: gh,
-        collapsed,
-        componentCount: comps.length,
-        edgeCount: g.edge_count,
-        items,
+      const fileName = parts[parts.length - 1] || p;
+      curr.files.push({
+        name: fileName,
+        path: p,
+        componentId: compByPath.get(p)?.id,
       });
-      colHeights[colIdx] = gy + gh + GROUP_GAP_Y;
     }
+    return root;
+  }, [treeItems, data.components, fileQuery, compByPath]);
 
-    const totalW = Math.max(820, cols * (groupW + GROUP_GAP_X) + 40);
-    const totalH = Math.max(460, Math.max(...colHeights) + 28);
-    return { groupBoxes, nodePos, totalW, totalH };
-  }, [data.groups, compById, collapsedGroups]);
-
-  // Active focus set from hover OR locked selection
-  const activeCompId = hoveredCompId || selectedCompId;
-  const activeEdgeId = hoveredEdgeId || selectedEdgeId;
-
-  const { litNodes, litEdges } = useMemo(() => {
-    const nSet = new Set<string>();
-    const eSet = new Set<string>();
-    if (activeEdgeId) {
-      const ed = filteredConnections.find((e) => e.id === activeEdgeId);
-      if (ed) {
-        eSet.add(ed.id);
-        nSet.add(ed.source_id);
-        nSet.add(ed.target_id);
-      }
-      return { litNodes: nSet, litEdges: eSet };
-    }
-    if (activeCompId) {
-      nSet.add(activeCompId);
-      for (const e of filteredConnections) {
-        if (e.source_id === activeCompId || e.target_id === activeCompId) {
-          eSet.add(e.id);
-          nSet.add(e.source_id);
-          nSet.add(e.target_id);
-        }
-      }
-      return { litNodes: nSet, litEdges: eSet };
-    }
-    return { litNodes: null as Set<string> | null, litEdges: null as Set<string> | null };
-  }, [activeCompId, activeEdgeId, filteredConnections]);
-
+  // Auto-expand folders along selected component's path
   const selectedComp = selectedCompId ? compById.get(selectedCompId) || null : null;
-  const selectedEdge = selectedEdgeId
-    ? filteredConnections.find((e) => e.id === selectedEdgeId) || null
-    : null;
+  useEffect(() => {
+    if (!selectedComp) return;
+    const parts = selectedComp.path.split("/").filter(Boolean);
+    if (parts.length <= 1) return;
+    setExpandedFolders((prev) => {
+      const next = { ...prev };
+      for (let i = 0; i < parts.length - 1; i++) {
+        next[parts.slice(0, i + 1).join("/")] = true;
+      }
+      return next;
+    });
+  }, [selectedComp]);
 
   const selectedCompConnections = useMemo(() => {
-    if (!selectedComp) return { outgoing: [] as ArchitectureConnection[], incoming: [] as ArchitectureConnection[] };
+    if (!selectedComp) {
+      return { outgoing: [] as ArchitectureConnection[], incoming: [] as ArchitectureConnection[] };
+    }
     return {
-      outgoing: filteredConnections.filter((e) => e.source_id === selectedComp.id),
-      incoming: filteredConnections.filter((e) => e.target_id === selectedComp.id),
+      outgoing: data.connections.filter((e) => e.source_id === selectedComp.id),
+      incoming: data.connections.filter((e) => e.target_id === selectedComp.id),
     };
-  }, [selectedComp, filteredConnections]);
+  }, [selectedComp, data.connections]);
 
   const focusComponent = (compId: string) => {
-    setSelectedEdgeId(null);
     setSelectedCompId(compId);
-    const pos = layout.nodePos.get(compId);
-    if (pos) {
-      const comp = compById.get(compId);
-      if (comp && collapsedGroups[comp.group]) {
-        setCollapsedGroups((prev) => ({ ...prev, [comp.group]: false }));
-      }
-      setZoom(1.1);
-      setPan({
-        x: layout.totalW / 2 - pos.cx * 1.1,
-        y: Math.min(0, 220 - pos.cy * 1.1),
-      });
-    }
+    setShowHints(false);
+    setMode("structure");
   };
 
-  const allCollapsed =
-    data.groups.length > 0 && data.groups.every((g) => Boolean(collapsedGroups[g.name]));
+  const handleQuickAsk = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = quickQuestion.trim();
+    if (!q) return;
+    router.push(`${basePath}/ask?q=${encodeURIComponent(q)}`);
+  };
 
-  const toggleAllGroups = () => {
-    if (allCollapsed) {
-      setCollapsedGroups({});
-    } else {
-      const next: Record<string, boolean> = {};
-      for (const g of data.groups) next[g.name] = true;
-      setCollapsedGroups(next);
-    }
+  const latestCommit = commits[0] || null;
+
+  // Match the selected file's last commit from preloaded commits or fetch on demand
+  const matchedCommitInList = useMemo(() => {
+    if (!selectedComp) return null;
+    return (
+      commits.find((c) =>
+        (c.files || []).some((f) => f.path === selectedComp.path)
+      ) || null
+    );
+  }, [selectedComp, commits]);
+
+  useEffect(() => {
+    if (!selectedComp) return;
+    if (matchedCommitInList) return;
+    if (selectedComp.path in fileCommitMap) return;
+
+    let cancelled = false;
+    const byNamePath = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    apiFetch<{ items: CommitItem[] }>(
+      `/api/repositories/by-name/${byNamePath}/commits?path=${encodeURIComponent(selectedComp.path)}&limit=1`
+    )
+      .then((res) => {
+        if (cancelled) return;
+        setFileCommitMap((prev) => ({
+          ...prev,
+          [selectedComp.path]: res.items?.[0] || null,
+        }));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setFileCommitMap((prev) => ({ ...prev, [selectedComp.path]: null }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedComp, matchedCommitInList, fileCommitMap, owner, repo]);
+
+  const selectedFileCommit =
+    matchedCommitInList ||
+    (selectedComp ? fileCommitMap[selectedComp.path] : undefined) ||
+    latestCommit;
+
+  const cleanSummaryText = useMemo(() => {
+    const raw = (data.summary.text || "").replace(/\s*—\s*/g, ", ");
+    if (raw.length <= 170) return raw;
+    return `${raw.slice(0, 167).trimEnd()}...`;
+  }, [data.summary.text]);
+
+  const renderFolder = (folder: TreeFolderNode, depth = 0): React.ReactNode => {
+    const sortedFolders = Array.from(folder.folders.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+    const sortedFiles = [...folder.files].sort((a, b) => a.name.localeCompare(b.name));
+
+    return (
+      <div style={{ display: "grid", gap: "1px" }}>
+        {sortedFolders.map((sub) => {
+          const isOpen = fileQuery.trim().length > 0 || Boolean(expandedFolders[sub.path]);
+          return (
+            <div key={sub.path}>
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedFolders((prev) => ({ ...prev, [sub.path]: !prev[sub.path] }))
+                }
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: `5px 8px 5px ${8 + depth * 12}px`,
+                  background: "transparent",
+                  border: 0,
+                  borderRadius: "6px",
+                  color: isOpen ? "#E4E3EC" : "#9A99AA",
+                  fontSize: "0.8rem",
+                  textAlign: "left",
+                  cursor: "pointer",
+                }}
+              >
+                {isOpen ? (
+                  <ChevronDown size={13} strokeWidth={1.7} style={{ color: "#717082", flexShrink: 0 }} />
+                ) : (
+                  <ChevronRight size={13} strokeWidth={1.7} style={{ color: "#717082", flexShrink: 0 }} />
+                )}
+                {isOpen ? (
+                  <FolderOpen size={14} strokeWidth={1.6} style={{ color: "#A1A0B0", flexShrink: 0 }} />
+                ) : (
+                  <Folder size={14} strokeWidth={1.6} style={{ color: "#848394", flexShrink: 0 }} />
+                )}
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {sub.name}
+                </span>
+              </button>
+              {isOpen ? renderFolder(sub, depth + 1) : null}
+            </div>
+          );
+        })}
+
+        {sortedFiles.map((f) => {
+          const isSelected = Boolean(f.componentId && f.componentId === selectedCompId);
+          return (
+            <button
+              key={f.path}
+              type="button"
+              onClick={() => {
+                if (f.componentId) {
+                  focusComponent(f.componentId);
+                } else {
+                  router.push(`${basePath}/explore?file=${encodeURIComponent(f.path)}`);
+                }
+              }}
+              onMouseEnter={() => {
+                if (f.componentId && visibleData.keepIds.has(f.componentId)) {
+                  setHoveredCompId(f.componentId);
+                }
+              }}
+              onMouseLeave={() => {
+                if (f.componentId) setHoveredCompId((cur) => (cur === f.componentId ? null : cur));
+              }}
+              style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                gap: "7px",
+                padding: `5px 8px 5px ${22 + depth * 12}px`,
+                background: isSelected ? "rgba(139, 92, 246, 0.16)" : "transparent",
+                border: isSelected ? "1px solid rgba(167, 139, 250, 0.25)" : "1px solid transparent",
+                borderRadius: "6px",
+                color: isSelected ? "#EDE9FE" : f.componentId ? "#C9C8D4" : "#717082",
+                fontSize: "0.79rem",
+                textAlign: "left",
+                cursor: "pointer",
+              }}
+            >
+              <FileCode2
+                size={13}
+                strokeWidth={1.6}
+                style={{ color: isSelected ? "#C4B5FD" : "#717082", flexShrink: 0 }}
+              />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {f.name}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
   };
 
   return (
-    <div style={{ display: "grid", gap: "24px" }}>
-      {/* Compact Graph Toolbar */}
-      <div
-        data-cursor-ignore="true"
+    <div
+      className="ca-workspace-shell"
+      style={{
+        display: "flex",
+        minHeight: "calc(100vh - 53px)",
+        background: "#09090D",
+        color: "#F3F2F7",
+        position: "relative",
+      }}
+    >
+      <style jsx global>{`
+        @media (max-width: 980px) {
+          .ca-workspace-shell {
+            flex-direction: column;
+          }
+          .ca-icon-rail {
+            width: 100% !important;
+            flex-direction: row !important;
+            border-right: none !important;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 6px 10px !important;
+          }
+          .ca-repo-sidebar {
+            width: 100% !important;
+            max-height: 260px;
+            border-right: none !important;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+          }
+          .ca-inspector-panel {
+            width: 100% !important;
+            border-left: none !important;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+          }
+        }
+      `}</style>
+
+      {/* Far-left Icon Rail */}
+      <nav
+        aria-label="Workspace navigation"
+        className="ca-icon-rail"
         style={{
+          width: "48px",
+          flexShrink: 0,
+          background: "#0D0C12",
+          borderRight: "1px solid rgba(255, 255, 255, 0.07)",
           display: "flex",
-          flexWrap: "wrap",
+          flexDirection: "column",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: "10px",
-          padding: "10px 14px",
-          background: "var(--soil-1)",
-          border: "1px solid var(--line)",
-          borderRadius: "var(--radius-control)",
+          padding: "12px 0",
         }}
       >
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", flex: "1 1 320px" }}>
-          <div style={{ position: "relative", flex: "1 1 210px", maxWidth: "300px" }}>
-            <Search
-              size={14}
-              strokeWidth={1.5}
-              aria-hidden="true"
-              style={{
-                position: "absolute",
-                left: "10px",
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: "var(--silt)",
-                pointerEvents: "none",
-              }}
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                const val = e.target.value.trim().toLowerCase();
-                if (val) {
-                  const first = data.components.find(
-                    (c) =>
-                      c.name.toLowerCase().includes(val) ||
-                      c.file_name.toLowerCase().includes(val)
-                  );
-                  if (first) setHoveredCompId(first.id);
-                } else {
-                  setHoveredCompId(null);
-                }
-              }}
-              placeholder="Search files and components..."
-              aria-label="Search files and components"
-              style={{
-                width: "100%",
-                minHeight: "36px",
-                padding: "6px 10px 6px 30px",
-                fontSize: "0.8125rem",
-                fontFamily: "var(--font-mono)",
-                background: "var(--soil-0)",
-                border: "1px solid var(--line-strong)",
-                borderRadius: "var(--radius-control)",
-                color: "var(--bone)",
-              }}
-            />
-          </div>
-
-          <select
-            aria-label="Filter relationship type"
-            value={relFilter}
-            onChange={(e) => setRelFilter(e.target.value)}
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+          <button
+            type="button"
+            title="Structure graph"
+            aria-label="Structure graph"
+            onClick={() => setMode("structure")}
             style={{
-              minHeight: "36px",
-              padding: "6px 10px",
-              fontSize: "0.8125rem",
-              background: "var(--soil-0)",
-              border: "1px solid var(--line-strong)",
-              borderRadius: "var(--radius-control)",
-              color: "var(--bone)",
-            }}
-          >
-            <option value="all">All relationships ({data.connections.length})</option>
-            <option value="imports">Imports</option>
-            <option value="renders">Renders</option>
-            <option value="calls">Calls</option>
-            <option value="tested_by">Tests</option>
-          </select>
-
-          <label
-            style={{
+              width: "34px",
+              height: "34px",
+              borderRadius: "8px",
+              border: mode === "structure" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid transparent",
+              background: mode === "structure" ? "rgba(139, 92, 246, 0.18)" : "transparent",
+              color: mode === "structure" ? "#C4B5FD" : "#717082",
               display: "inline-flex",
               alignItems: "center",
-              gap: "6px",
-              fontSize: "0.78rem",
-              color: "var(--dust)",
+              justifyContent: "center",
               cursor: "pointer",
-              paddingInline: "4px",
             }}
           >
-            <input
-              type="checkbox"
-              checked={showUncertain}
-              onChange={(e) => setShowUncertain(e.target.checked)}
-            />
-            <span>Uncertain links</span>
-          </label>
-        </div>
+            <Network size={16} strokeWidth={1.7} />
+          </button>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
           <button
             type="button"
-            onClick={toggleAllGroups}
-            className="ca-btn ca-btn-secondary"
-            style={{ minHeight: "34px", padding: "4px 10px", fontSize: "0.78rem" }}
-          >
-            {allCollapsed ? "Expand groups" : "Collapse groups"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))}
-            aria-label="Zoom in"
-            className="ca-btn ca-btn-secondary"
-            style={{ minHeight: "34px", minWidth: "34px", padding: "4px" }}
-          >
-            <ZoomIn size={14} strokeWidth={1.5} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.15).toFixed(2))))}
-            aria-label="Zoom out"
-            className="ca-btn ca-btn-secondary"
-            style={{ minHeight: "34px", minWidth: "34px", padding: "4px" }}
-          >
-            <ZoomOut size={14} strokeWidth={1.5} />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setZoom(1);
-              setPan({ x: 0, y: 0 });
-              setSelectedCompId(null);
-              setSelectedEdgeId(null);
+            title="Evolution timeline"
+            aria-label="Evolution timeline"
+            onClick={() => setMode("evolution")}
+            style={{
+              width: "34px",
+              height: "34px",
+              borderRadius: "8px",
+              border: mode === "evolution" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid transparent",
+              background: mode === "evolution" ? "rgba(139, 92, 246, 0.18)" : "transparent",
+              color: mode === "evolution" ? "#C4B5FD" : "#717082",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
             }}
-            aria-label="Reset and fit graph"
-            className="ca-btn ca-btn-secondary"
-            style={{ minHeight: "34px", padding: "4px 10px", fontSize: "0.78rem" }}
           >
-            <Maximize2 size={13} strokeWidth={1.5} />
-            <span>Fit</span>
+            <Clock size={16} strokeWidth={1.7} />
+          </button>
+
+          <Link
+            href={`${basePath}/explore`}
+            title="Source explorer"
+            aria-label="Source explorer"
+            style={{
+              width: "34px",
+              height: "34px",
+              borderRadius: "8px",
+              color: "#717082",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              textDecoration: "none",
+            }}
+          >
+            <Search size={16} strokeWidth={1.7} />
+          </Link>
+
+          <button
+            type="button"
+            title="Investigations"
+            aria-label="Investigations"
+            onClick={() => setMode("investigation")}
+            style={{
+              width: "34px",
+              height: "34px",
+              borderRadius: "8px",
+              border: mode === "investigation" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid transparent",
+              background: mode === "investigation" ? "rgba(139, 92, 246, 0.18)" : "transparent",
+              color: mode === "investigation" ? "#C4B5FD" : "#717082",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+            }}
+          >
+            <Sparkles size={16} strokeWidth={1.7} />
+          </button>
+
+          <Link
+            href={`${basePath}/impact`}
+            title="Impact trace"
+            aria-label="Impact trace"
+            style={{
+              width: "34px",
+              height: "34px",
+              borderRadius: "8px",
+              color: "#717082",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              textDecoration: "none",
+            }}
+          >
+            <Activity size={16} strokeWidth={1.7} />
+          </Link>
+        </div>
+
+        <Link
+          href="/limits"
+          title="Analysis limits"
+          aria-label="Analysis limits"
+          style={{
+            width: "34px",
+            height: "34px",
+            borderRadius: "8px",
+            color: "#717082",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            textDecoration: "none",
+          }}
+        >
+          <Settings size={16} strokeWidth={1.7} />
+        </Link>
+      </nav>
+
+      {/* Collapsible Repository Sidebar */}
+      {sidebarOpen ? (
+        <aside
+          aria-label="Repository files"
+          className="ca-repo-sidebar"
+          style={{
+            width: "248px",
+            flexShrink: 0,
+            background: "#0D0C12",
+            borderRight: "1px solid rgba(255, 255, 255, 0.07)",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+          }}
+        >
+          <div style={{ padding: "12px", display: "grid", gap: "10px", overflowY: "auto", maxHeight: "calc(100vh - 160px)" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ fontSize: "0.84rem", fontWeight: 600, color: "#E4E3EC" }}>
+                Repository
+              </span>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                aria-label="Collapse repository sidebar"
+                title="Collapse sidebar"
+                style={{
+                  background: "transparent",
+                  border: 0,
+                  color: "#717082",
+                  cursor: "pointer",
+                  padding: "4px",
+                  display: "inline-flex",
+                }}
+              >
+                <PanelLeftClose size={14} strokeWidth={1.7} />
+              </button>
+            </div>
+
+            <div style={{ position: "relative" }}>
+              <Search
+                size={13}
+                strokeWidth={1.7}
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  left: "9px",
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "#717082",
+                  pointerEvents: "none",
+                }}
+              />
+              <input
+                type="search"
+                value={fileQuery}
+                onChange={(e) => setFileQuery(e.target.value)}
+                placeholder="Search files..."
+                aria-label="Search repository files"
+                style={{
+                  width: "100%",
+                  padding: "6px 10px 6px 28px",
+                  fontSize: "0.78rem",
+                  background: "rgba(255, 255, 255, 0.04)",
+                  border: "1px solid rgba(255, 255, 255, 0.08)",
+                  borderRadius: "7px",
+                  color: "#E4E3EC",
+                }}
+              />
+            </div>
+
+            <div style={{ marginTop: "2px" }}>{renderFolder(fileTreeRoot)}</div>
+          </div>
+
+          {/* Investigations shortcut section */}
+          <div
+            style={{
+              borderTop: "1px solid rgba(255, 255, 255, 0.07)",
+              padding: "12px",
+              display: "grid",
+              gap: "8px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.76rem", fontWeight: 600, color: "#9A99AA" }}>
+              <Zap size={12} strokeWidth={1.8} style={{ color: "#FBBF24" }} />
+              <span>Investigations</span>
+            </div>
+            <Link
+              href={`${basePath}/ask?q=${encodeURIComponent(
+                `Can we remove ${selectedComp?.file_name || "this file"}?`
+              )}`}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                padding: "7px 9px",
+                borderRadius: "7px",
+                background: "rgba(255, 255, 255, 0.03)",
+                border: "1px solid rgba(255, 255, 255, 0.06)",
+                color: "#D1D0DC",
+                fontSize: "0.77rem",
+                textDecoration: "none",
+              }}
+            >
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                Can we remove this?
+              </span>
+              <span
+                style={{
+                  width: "6px",
+                  height: "6px",
+                  borderRadius: "999px",
+                  background: "#8B5CF6",
+                  flexShrink: 0,
+                }}
+              />
+            </Link>
+            <div style={{ display: "flex", gap: "10px", fontSize: "0.74rem", paddingInline: "2px" }}>
+              <Link href={`${basePath}/impact`} style={{ color: "#8E8D9E", textDecoration: "none" }}>
+                Trace impact
+              </Link>
+              <Link href={`${basePath}/signals`} style={{ color: "#8E8D9E", textDecoration: "none" }}>
+                Signals
+              </Link>
+            </div>
+          </div>
+        </aside>
+      ) : (
+        <div
+          style={{
+            background: "#0D0C12",
+            borderRight: "1px solid rgba(255, 255, 255, 0.07)",
+            padding: "12px 6px",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Expand repository sidebar"
+            title="Expand repository sidebar"
+            style={{
+              background: "transparent",
+              border: 0,
+              color: "#9A99AA",
+              cursor: "pointer",
+              padding: "4px",
+              display: "inline-flex",
+            }}
+          >
+            <PanelLeftOpen size={15} strokeWidth={1.7} />
           </button>
         </div>
-      </div>
+      )}
 
-      {/* Main Canvas + Contextual Inspector */}
+      {/* Center Stage */}
       <div
         style={{
-          display: "grid",
-          gridTemplateColumns:
-            selectedComp || selectedEdge ? "minmax(0, 1fr) minmax(290px, 350px)" : "1fr",
-          gap: "18px",
-          alignItems: "start",
+          flex: 1,
+          minWidth: 0,
+          position: "relative",
+          background:
+            "radial-gradient(circle at 50% 44%, rgba(124, 58, 237, 0.13) 0%, rgba(17, 24, 39, 0.12) 42%, #09090D 76%)",
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
         }}
       >
+        {/* Top-center Segmented Mode Switch */}
         <div
           style={{
             position: "relative",
-            border: "1px solid var(--line)",
-            background: "var(--soil-1)",
-            borderRadius: "var(--radius-control)",
-            overflow: "auto",
-            minHeight: "500px",
-            maxHeight: "76vh",
+            zIndex: 10,
+            display: "flex",
+            justifyContent: "center",
+            paddingTop: "14px",
+            pointerEvents: "none",
           }}
         >
-          <svg
-            role="img"
-            aria-label={`Architecture graph for ${owner}/${repo} with ${data.components.length} components and ${filteredConnections.length} connections`}
-            viewBox={`0 0 ${layout.totalW} ${layout.totalH}`}
+          <div
+            role="tablist"
+            aria-label="Workspace view mode"
             style={{
-              width: "100%",
-              minWidth: "740px",
-              height: "auto",
-              display: "block",
-            }}
-            onClick={() => {
-              setSelectedCompId(null);
-              setSelectedEdgeId(null);
+              pointerEvents: "auto",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px",
+              padding: "4px",
+              borderRadius: "999px",
+              background: "rgba(18, 17, 24, 0.9)",
+              border: "1px solid rgba(255, 255, 255, 0.09)",
+              backdropFilter: "blur(10px)",
             }}
           >
-            <defs>
-              <marker
-                id="arch-arrow-muted"
-                viewBox="0 0 10 10"
-                refX="8.5"
-                refY="5"
-                markerWidth="5.5"
-                markerHeight="5.5"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#686257" />
-              </marker>
-              <marker
-                id="arch-arrow-lit"
-                viewBox="0 0 10 10"
-                refX="8.5"
-                refY="5"
-                markerWidth="6.5"
-                markerHeight="6.5"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#6FB8A4" />
-              </marker>
-              <marker
-                id="arch-arrow-ochre"
-                viewBox="0 0 10 10"
-                refX="8.5"
-                refY="5"
-                markerWidth="6.5"
-                markerHeight="6.5"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#D49A3A" />
-              </marker>
-            </defs>
+            {(
+              [
+                ["structure", "Structure"],
+                ["investigation", "Investigation"],
+                ["evolution", "Evolution"],
+              ] as const
+            ).map(([key, label]) => {
+              const active = mode === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setMode(key)}
+                  style={{
+                    padding: "5px 14px",
+                    borderRadius: "999px",
+                    border: active ? "1px solid rgba(167, 139, 250, 0.36)" : "1px solid transparent",
+                    background: active ? "rgba(139, 92, 246, 0.24)" : "transparent",
+                    color: active ? "#F5F3FF" : "#8E8D9E",
+                    fontSize: "0.79rem",
+                    fontWeight: active ? 600 : 500,
+                    cursor: "pointer",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-            <motion.g
-              animate={{ x: pan.x, y: pan.y, scale: zoom }}
-              transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-              style={{ transformOrigin: "0px 0px" }}
+        {mode === "structure" ? (
+          <div
+            style={{
+              position: "relative",
+              flex: 1,
+              minHeight: "540px",
+              userSelect: "none",
+            }}
+            onMouseDown={(e) => {
+              if ((e.target as HTMLElement).closest("[data-graph-interactive='true']")) return;
+              dragRef.current = {
+                active: true,
+                startX: e.clientX,
+                startY: e.clientY,
+                origX: pan.x,
+                origY: pan.y,
+              };
+            }}
+            onMouseMove={(e) => {
+              if (!dragRef.current.active) return;
+              setPan({
+                x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
+                y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
+              });
+            }}
+            onMouseUp={() => {
+              dragRef.current.active = false;
+            }}
+            onMouseLeave={() => {
+              dragRef.current.active = false;
+            }}
+            onWheel={(e) => {
+              if (e.ctrlKey || Math.abs(e.deltaY) > 0) {
+                const factor = e.deltaY < 0 ? 0.08 : -0.08;
+                setZoom((z) => Math.max(0.55, Math.min(1.9, Number((z + factor).toFixed(2)))));
+              }
+            }}
+          >
+            {/* Onboarding Callouts (dismissed on node click) */}
+            {showHints ? (
+              <div
+                style={{
+                  position: "absolute",
+                  inset: "16px 24px auto 24px",
+                  zIndex: 6,
+                  display: "flex",
+                  justifyContent: "space-between",
+                  pointerEvents: "none",
+                }}
+              >
+                <div
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    background: "rgba(18, 17, 25, 0.86)",
+                    border: "1px solid rgba(255, 255, 255, 0.12)",
+                    color: "#D4D3E0",
+                    fontSize: "0.75rem",
+                  }}
+                >
+                  Hover to see connected files
+                </div>
+                <div
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    background: "rgba(18, 17, 25, 0.86)",
+                    border: "1px solid rgba(255, 255, 255, 0.12)",
+                    color: "#D4D3E0",
+                    fontSize: "0.75rem",
+                  }}
+                >
+                  Click to inspect a component
+                </div>
+              </div>
+            ) : null}
+
+            {/* Spatial Node-and-Edge SVG Graph */}
+            <svg
+              role="img"
+              aria-label={`Architecture graph for ${owner}/${repo} with ${visibleData.nodes.length} visible components and ${layout.edges.length} connections`}
+              viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
+              style={{
+                width: "100%",
+                height: "100%",
+                minHeight: "520px",
+                display: "block",
+                cursor: "grab",
+              }}
+              onClick={() => {
+                setSelectedCompId(null);
+              }}
             >
-              {/* Group containers */}
-              {layout.groupBoxes.map((gb) => (
-                <g key={`group-${gb.name}`}>
-                  <rect
-                    x={gb.x}
-                    y={gb.y}
-                    width={gb.w}
-                    height={gb.h}
-                    rx={8}
-                    fill="#100E0C"
-                    stroke="#2A2621"
-                    strokeWidth={1}
-                  />
-                  <g
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      setCollapsedGroups((prev) => ({ ...prev, [gb.name]: !prev[gb.name] }));
-                    }}
-                    style={{ cursor: "pointer" }}
-                  >
-                    <text
-                      x={gb.x + 14}
-                      y={gb.y + 24}
-                      fill="#B3AB9A"
-                      fontSize="11"
-                      fontWeight="600"
-                      fontFamily="var(--font-mono)"
-                      style={{ textTransform: "uppercase", letterSpacing: "0.06em" }}
-                    >
-                      {gb.collapsed ? "▸" : "▾"} {gb.name} ({gb.componentCount})
-                    </text>
-                  </g>
-                </g>
-              ))}
+              <defs>
+                <filter id="ca-node-glow" x="-80%" y="-80%" width="260%" height="260%">
+                  <feGaussianBlur stdDeviation="5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
 
-              {/* Curved directional connection lines */}
-              {filteredConnections.map((e) => {
-                const s = layout.nodePos.get(e.source_id);
-                const t = layout.nodePos.get(e.target_id);
-                if (!s || !t) return null;
-                if (s.collapsedToGroup && s.collapsedToGroup === t.collapsedToGroup) return null;
+                <filter id="ca-edge-glow" x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="2.8" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
 
-                const isLit = litEdges ? litEdges.has(e.id) : false;
-                const isDimmed = litEdges !== null && !isLit;
+              <motion.g
+                animate={{ x: pan.x, y: pan.y, scale: zoom }}
+                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                style={{ transformOrigin: `${CANVAS_W / 2}px ${CANVAS_H / 2}px` }}
+              >
+                {/* Unlit background edges */}
+                {layout.edges.map((e, idx) => {
+                  if (litEdges.has(e.id)) return null;
+                  const s = layout.pos.get(e.source_id);
+                  const t = layout.pos.get(e.target_id);
+                  if (!s || !t) return null;
 
-                // Connect from right/left edge or center depending on relative X
-                const sameCol = Math.abs(s.cx - t.cx) < 40;
-                const x1 = sameCol ? s.cx + PILL_W / 2 : s.cx < t.cx ? s.x + PILL_W : s.x;
-                const y1 = s.cy;
-                const x2 = sameCol ? t.cx + PILL_W / 2 : s.cx < t.cx ? t.x : t.x + PILL_W;
-                const y2 = t.cy;
-                const dx = sameCol ? 54 : Math.max(46, Math.abs(x2 - x1) * 0.45);
-                const c1x = sameCol ? x1 + dx : s.cx < t.cx ? x1 + dx : x1 - dx;
-                const c2x = sameCol ? x2 + dx : s.cx < t.cx ? x2 - dx : x2 + dx;
-                const pathD = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
-                const midX = (x1 + 2 * ((c1x + c2x) / 2) + x2) / 4;
-                const midY = (y1 + 2 * ((y1 + y2) / 2) + y2) / 4;
-
-                const isHeuristic = e.resolution_status !== "direct_static";
-                const litColor = isHeuristic ? "#D49A3A" : "#6FB8A4";
-                const litMarker = isHeuristic ? "url(#arch-arrow-ochre)" : "url(#arch-arrow-lit)";
-
-                return (
-                  <g
-                    key={e.id}
-                    onMouseEnter={() => setHoveredEdgeId(e.id)}
-                    onMouseLeave={() => setHoveredEdgeId((cur) => (cur === e.id ? null : cur))}
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      setSelectedCompId(null);
-                      setSelectedEdgeId(e.id);
-                    }}
-                    style={{
-                      cursor: "pointer",
-                      opacity: isDimmed ? 0.14 : 1,
-                      transition: "opacity 150ms ease-out",
-                    }}
-                  >
-                    {/* Wide invisible hit target */}
-                    <path d={pathD} fill="none" stroke="transparent" strokeWidth={14} />
-
-                    {/* Base path */}
-                    <path
-                      d={pathD}
-                      fill="none"
-                      stroke={isLit ? litColor : "#3A352E"}
-                      strokeWidth={isLit ? 2 : 1.15}
-                      strokeDasharray={isHeuristic ? "5 4" : undefined}
-                      markerEnd={isLit ? litMarker : "url(#arch-arrow-muted)"}
-                    />
-
-                    {/* GitDiagram-style directional light pulse when hovered/selected */}
-                    {isLit ? (
-                      <motion.path
-                        key={`lit-${activeCompId || activeEdgeId}-${e.id}`}
-                        d={pathD}
-                        fill="none"
-                        stroke={litColor}
-                        strokeWidth={2.4}
-                        initial={{ pathLength: 0, opacity: 0.9 }}
-                        animate={{ pathLength: 1, opacity: 1 }}
-                        transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
-                      />
-                    ) : null}
-
-                    {/* Relationship verb label on lit connections */}
-                    {isLit ? (
-                      <g transform={`translate(${midX}, ${midY})`} style={{ pointerEvents: "none" }}>
-                        <rect
-                          x={-34}
-                          y={-10}
-                          width={68}
-                          height={18}
-                          rx={4}
-                          fill="#12100E"
-                          stroke={litColor}
-                          strokeWidth={0.9}
-                        />
-                        <text
-                          y={3}
-                          textAnchor="middle"
-                          fill="#EDE6D5"
-                          fontSize="9.5"
-                          fontFamily="var(--font-mono)"
-                        >
-                          {EDGE_VERB[e.edge_type] || e.edge_type}
-                        </text>
-                      </g>
-                    ) : null}
-                  </g>
-                );
-              })}
-
-              {/* Component Pills */}
-              {layout.groupBoxes.flatMap((gb) =>
-                gb.items.map((comp) => {
-                  const isSelected = selectedCompId === comp.id;
-                  const isHovered = hoveredCompId === comp.id;
-                  const isLit = litNodes ? litNodes.has(comp.id) : false;
-                  const isSearchHit = searchMatches ? searchMatches.has(comp.id) : false;
-                  const isDimmed =
-                    (litNodes !== null && !isLit) ||
-                    (searchMatches !== null && !isSearchHit && !isLit);
-
-                  const borderColor = isSelected
-                    ? "#EDE6D5"
-                    : isHovered || isSearchHit
-                    ? "#6FB8A4"
-                    : isLit
-                    ? "#6FB8A4"
-                    : "#3A352E";
-
-                  const pillFill = isSelected || isHovered ? "#24201B" : "#181512";
+                  const dx = t.x - s.x;
+                  const dy = t.y - s.y;
+                  const len = Math.sqrt(dx * dx + dy * dy) || 1;
+                  const curveSign = idx % 2 === 0 ? 1 : -1;
+                  const offset = Math.min(28, len * 0.14) * curveSign;
+                  const cx = (s.x + t.x) / 2 - (dy / len) * offset;
+                  const cy = (s.y + t.y) / 2 + (dx / len) * offset;
+                  const pathD = `M ${s.x} ${s.y} Q ${cx} ${cy} ${t.x} ${t.y}`;
 
                   return (
-                    <motion.g
+                    <path
+                      key={e.id}
+                      d={pathD}
+                      fill="none"
+                      stroke="#2E2D3E"
+                      strokeWidth={1}
+                      strokeDasharray={e.resolution_status !== "direct_static" ? "4 4" : undefined}
+                      opacity={activeCompId ? 0.36 : 0.72}
+                    />
+                  );
+                })}
+
+                {/* Lit directional edges: slowly animated from source to target */}
+                {layout.edges.map((e, idx) => {
+                  if (!litEdges.has(e.id)) return null;
+                  const s = layout.pos.get(e.source_id);
+                  const t = layout.pos.get(e.target_id);
+                  if (!s || !t) return null;
+
+                  const dx = t.x - s.x;
+                  const dy = t.y - s.y;
+                  const len = Math.sqrt(dx * dx + dy * dy) || 1;
+                  const curveSign = idx % 2 === 0 ? 1 : -1;
+                  const offset = Math.min(28, len * 0.14) * curveSign;
+                  const cx = (s.x + t.x) / 2 - (dy / len) * offset;
+                  const cy = (s.y + t.y) / 2 + (dx / len) * offset;
+                  const pathD = `M ${s.x} ${s.y} Q ${cx} ${cy} ${t.x} ${t.y}`;
+
+                  const isOutgoing = e.source_id === activeCompId;
+                  const strokeColor = isOutgoing ? "#FBBF24" : "#93C5FD";
+                  const arrowColor = isOutgoing ? "#FDE68A" : "#BAE6FD";
+                  const glowColor = isOutgoing ? "rgba(245, 158, 11, 0.35)" : "rgba(129, 140, 248, 0.4)";
+                  const isHeuristic = e.resolution_status !== "direct_static";
+
+                  // Tangent at t = 1 of quadratic Bezier Q(cx,cy) -> (t.x,t.y)
+                  const tx = t.x - cx;
+                  const ty = t.y - cy;
+                  const tLen = Math.sqrt(tx * tx + ty * ty) || 1;
+                  const ux = tx / tLen;
+                  const uy = ty / tLen;
+                  const tipDist = t.r + 5;
+                  const ax = t.x - ux * tipDist;
+                  const ay = t.y - uy * tipDist;
+                  const angleDeg = (Math.atan2(uy, ux) * 180) / Math.PI;
+
+                  return (
+                    <g key={`lit-${e.id}`}>
+                      {/* Faint guide track */}
+                      <path
+                        d={pathD}
+                        fill="none"
+                        stroke={glowColor}
+                        strokeWidth={4.5}
+                        opacity={0.42}
+                        filter="url(#ca-edge-glow)"
+                      />
+                      {/* Slow directional beam from source (0) to end (1) */}
+                      <motion.path
+                        key={`beam-${activeCompId}-${e.id}`}
+                        d={pathD}
+                        fill="none"
+                        stroke={strokeColor}
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        strokeDasharray={isHeuristic ? "5 4" : undefined}
+                        filter="url(#ca-edge-glow)"
+                        initial={{ pathLength: 0, opacity: 0.25 }}
+                        animate={{ pathLength: 1, opacity: 1 }}
+                        transition={{
+                          pathLength: { duration: 1.05, ease: [0.22, 1, 0.36, 1] },
+                          opacity: { duration: 0.3 },
+                        }}
+                      />
+                      {/* Arrowhead fades in right as the directional beam reaches the target */}
+                      <motion.polygon
+                        key={`arrow-${activeCompId}-${e.id}`}
+                        points="0,-3.5 7,0 0,3.5"
+                        fill={arrowColor}
+                        transform={`translate(${ax}, ${ay}) rotate(${angleDeg})`}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: 0.85, duration: 0.22 }}
+                      />
+                    </g>
+                  );
+                })}
+
+                {/* Nodes */}
+                {visibleData.nodes.map((comp) => {
+                  const p = layout.pos.get(comp.id);
+                  if (!p) return null;
+
+                  const isActive = comp.id === activeCompId;
+                  const isIn = litIncomingNodes.has(comp.id);
+                  const isOut = litOutgoingNodes.has(comp.id);
+                  const isSearchHit = searchMatches ? searchMatches.has(comp.id) : false;
+                  const isLit = isActive || isIn || isOut || isSearchHit;
+                  const isDimmed = Boolean(activeCompId) && !isLit;
+
+                  const nodeColor = isActive
+                    ? "#A78BFA"
+                    : isIn
+                    ? "#BAE6FD"
+                    : isOut
+                    ? "#FDE68A"
+                    : isSearchHit
+                    ? "#6FB8A4"
+                    : "#5B5A70";
+
+                  const haloColor = isActive
+                    ? "rgba(167, 139, 250, 0.28)"
+                    : isIn
+                    ? "rgba(147, 197, 253, 0.24)"
+                    : isOut
+                    ? "rgba(251, 191, 36, 0.24)"
+                    : "transparent";
+
+                  const radius = isActive ? Math.max(13, p.r + 3) : isLit ? Math.max(9.5, p.r + 1) : p.r;
+                  const showLabel = isActive || isIn || isOut || isSearchHit;
+                  const subFolder = folderLabel(comp.path);
+                  const displayFile =
+                    comp.file_name.length > 26
+                      ? `${comp.file_name.slice(0, 25)}...`
+                      : comp.file_name;
+                  const displayFolder =
+                    subFolder.length > 28 ? `${subFolder.slice(0, 27)}...` : subFolder;
+                  const labelW = Math.max(displayFile.length * 7.1, displayFolder.length * 6.0) + 18;
+                  const placeLeft = p.x > CANVAS_W * 0.74;
+                  const labelOffsetX = placeLeft ? -(radius + 10 + labelW) : radius + 10;
+
+                  return (
+                    <g
                       key={comp.id}
-                      transform={`translate(${comp.x}, ${comp.y})`}
-                      animate={{ opacity: isDimmed ? 0.28 : 1 }}
-                      transition={{ duration: 0.15, ease: "easeOut" }}
+                      data-graph-interactive="true"
+                      transform={`translate(${p.x}, ${p.y})`}
                       onMouseEnter={() => setHoveredCompId(comp.id)}
                       onMouseLeave={() => setHoveredCompId((cur) => (cur === comp.id ? null : cur))}
                       onClick={(ev) => {
                         ev.stopPropagation();
                         focusComponent(comp.id);
                       }}
-                      style={{ cursor: "pointer" }}
+                      style={{
+                        cursor: "pointer",
+                        opacity: isDimmed ? 0.36 : 1,
+                        transition: "opacity 180ms ease",
+                      }}
                     >
-                      <rect
-                        width={PILL_W}
-                        height={PILL_H}
-                        rx={8}
-                        fill={pillFill}
-                        stroke={borderColor}
-                        strokeWidth={isSelected || isHovered ? 1.8 : 1}
-                      />
-                      <text
-                        x={12}
-                        y={23}
-                        fill="#EDE6D5"
-                        fontSize="12.5"
-                        fontWeight="600"
-                        fontFamily="var(--font-sans)"
-                      >
-                        {comp.name.length > 22 ? `${comp.name.slice(0, 21)}…` : comp.name}
-                      </text>
-                      <text
-                        x={12}
-                        y={40}
-                        fill="#8A8373"
-                        fontSize="10.5"
-                        fontFamily="var(--font-mono)"
-                      >
-                        {comp.file_name.length > 24
-                          ? `${comp.file_name.slice(0, 23)}…`
-                          : comp.file_name}
-                      </text>
-                    </motion.g>
-                  );
-                })
-              )}
-            </motion.g>
-          </svg>
-        </div>
+                      {/* Invisible hit area */}
+                      <circle r={radius + 10} fill="transparent" />
 
-        {/* Contextual Inspector (only visible when a component or connection is clicked) */}
-        <AnimatePresence>
-          {selectedComp || selectedEdge ? (
-            <motion.aside
-              key={selectedComp?.id || selectedEdge?.id}
-              initial={{ opacity: 0, x: 18 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 18 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                      {/* Outer glow halo */}
+                      {isLit ? (
+                        <circle
+                          r={radius + 7}
+                          fill={haloColor}
+                          filter="url(#ca-node-glow)"
+                        />
+                      ) : null}
+
+                      {/* Core circle */}
+                      <circle
+                        r={radius}
+                        fill={nodeColor}
+                        stroke={isActive ? "#EDE9FE" : isLit ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.14)"}
+                        strokeWidth={isActive ? 1.8 : 1}
+                        filter={isLit ? "url(#ca-node-glow)" : undefined}
+                      />
+
+                      {/* Floating node label */}
+                      {showLabel ? (
+                        <g transform={`translate(${labelOffsetX}, -6)`} style={{ pointerEvents: "none" }}>
+                          <rect
+                            x={-6}
+                            y={-12}
+                            width={labelW}
+                            height={34}
+                            rx={6}
+                            fill="rgba(12, 11, 18, 0.88)"
+                            stroke="rgba(255, 255, 255, 0.09)"
+                            strokeWidth={1}
+                          />
+                          <text
+                            x={2}
+                            y={2}
+                            fill="#F3F2F7"
+                            fontSize="11.5"
+                            fontWeight="600"
+                            fontFamily="var(--font-sans)"
+                          >
+                            {displayFile}
+                          </text>
+                          <text
+                            x={2}
+                            y={15}
+                            fill="#8E8D9E"
+                            fontSize="9.5"
+                            fontFamily="var(--font-mono)"
+                          >
+                            {displayFolder}
+                          </text>
+                        </g>
+                      ) : null}
+                    </g>
+                  );
+                })}
+              </motion.g>
+            </svg>
+
+            {/* Bottom-Left Floating "How {repo} works" Summary Card */}
+            <div
+              data-graph-interactive="true"
               style={{
-                border: "1px solid var(--line-strong)",
-                background: "var(--soil-1)",
-                borderRadius: "var(--radius-control)",
-                padding: "16px",
-                display: "grid",
-                gap: "14px",
+                position: "absolute",
+                left: "18px",
+                bottom: "18px",
+                zIndex: 8,
+                maxWidth: "460px",
+                padding: "14px 18px",
+                borderRadius: "12px",
+                background: "rgba(15, 14, 21, 0.9)",
+                border: "1px solid rgba(255, 255, 255, 0.09)",
+                backdropFilter: "blur(12px)",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: "16px",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: "8px" }}>
-                <div>
-                  <div className="mono" style={{ fontSize: "0.72rem", color: "var(--verdigris)", textTransform: "uppercase" }}>
-                    {selectedComp ? `${selectedComp.group} · ${selectedComp.language}` : "Connection"}
-                  </div>
-                  <h3 className="h3-title" style={{ marginTop: "4px", overflowWrap: "anywhere" }}>
-                    {selectedComp
-                      ? selectedComp.name
-                      : `${selectedEdge?.source_label} → ${selectedEdge?.target_label}`}
-                  </h3>
+              <div style={{ flex: "1 1 220px", display: "grid", gap: "6px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.84rem", fontWeight: 600, color: "#E4E3EC" }}>
+                  <Sparkles size={13} strokeWidth={1.8} style={{ color: "#A78BFA" }} />
+                  <span>How {repo} works</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedCompId(null);
-                    setSelectedEdgeId(null);
-                  }}
-                  aria-label="Close inspector"
-                  className="ca-btn ca-btn-secondary"
-                  style={{ minHeight: "32px", minWidth: "32px", padding: "4px" }}
-                >
-                  <X size={14} strokeWidth={1.5} />
-                </button>
+                <p style={{ margin: 0, fontSize: "0.76rem", lineHeight: 1.5, color: "#9A99AA" }}>
+                  {cleanSummaryText}
+                </p>
+                {data.summary.entry_points.length > 0 ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "5px", marginTop: "2px" }}>
+                    <span style={{ fontSize: "0.68rem", color: "#717082" }}>Entry:</span>
+                    {data.summary.entry_points.slice(0, 3).map((ep) => {
+                      const target = compByPath.get(ep.path);
+                      return (
+                        <button
+                          key={ep.path}
+                          type="button"
+                          onClick={() => target && focusComponent(target.id)}
+                          className="mono"
+                          style={{
+                            fontSize: "0.68rem",
+                            padding: "1px 6px",
+                            borderRadius: "4px",
+                            background: "rgba(139, 92, 246, 0.14)",
+                            border: "1px solid rgba(167, 139, 250, 0.25)",
+                            color: "#C4B5FD",
+                            cursor: target ? "pointer" : "default",
+                          }}
+                        >
+                          {ep.file}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
               </div>
 
-              {selectedComp ? (
-                <>
-                  <div className="mono" style={{ fontSize: "0.78rem", color: "var(--dust)", overflowWrap: "anywhere" }}>
-                    {selectedComp.path} · {selectedComp.line_count} lines
+              <div
+                style={{
+                  display: "flex",
+                  gap: "18px",
+                  paddingLeft: "14px",
+                  borderLeft: "1px solid rgba(255, 255, 255, 0.08)",
+                }}
+              >
+                <div>
+                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "#A78BFA" }}>
+                    {data.summary.components_count}
                   </div>
-
-                  <div>
-                    <div style={{ fontSize: "0.78rem", color: "var(--silt)", marginBottom: "6px" }}>
-                      Uses ({selectedCompConnections.outgoing.length})
-                    </div>
-                    {selectedCompConnections.outgoing.length === 0 ? (
-                      <div style={{ fontSize: "0.8rem", color: "var(--silt)" }}>No outgoing static edges.</div>
-                    ) : (
-                      <div style={{ display: "grid", gap: "4px" }}>
-                        {selectedCompConnections.outgoing.slice(0, 8).map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => focusComponent(c.target_id)}
-                            className="mono"
-                            style={{
-                              textAlign: "left",
-                              background: "var(--soil-0)",
-                              border: "1px solid var(--line)",
-                              borderRadius: "var(--radius-data)",
-                              padding: "6px 8px",
-                              fontSize: "0.75rem",
-                              color: "var(--bone)",
-                              cursor: "pointer",
-                            }}
-                          >
-                            <span style={{ color: "var(--verdigris)" }}>{c.edge_type}</span> → {c.target_label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <div style={{ fontSize: "0.78rem", color: "var(--silt)", marginBottom: "6px" }}>
-                      Used by ({selectedCompConnections.incoming.length})
-                    </div>
-                    {selectedCompConnections.incoming.length === 0 ? (
-                      <div style={{ fontSize: "0.8rem", color: "var(--silt)" }}>No incoming static edges.</div>
-                    ) : (
-                      <div style={{ display: "grid", gap: "4px" }}>
-                        {selectedCompConnections.incoming.slice(0, 8).map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => focusComponent(c.source_id)}
-                            className="mono"
-                            style={{
-                              textAlign: "left",
-                              background: "var(--soil-0)",
-                              border: "1px solid var(--line)",
-                              borderRadius: "var(--radius-data)",
-                              padding: "6px 8px",
-                              fontSize: "0.75rem",
-                              color: "var(--bone)",
-                              cursor: "pointer",
-                            }}
-                          >
-                            {c.source_label} <span style={{ color: "var(--ochre)" }}>({c.edge_type})</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", paddingTop: "6px", borderTop: "1px solid var(--line)" }}>
-                    <a
-                      href={selectedComp.github_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="ca-btn ca-btn-secondary"
-                      style={{ minHeight: "34px", padding: "6px 10px", fontSize: "0.78rem" }}
-                    >
-                      <ExternalLink size={13} strokeWidth={1.5} />
-                      <span>GitHub source</span>
-                    </a>
-                    <Link
-                      href={`${basePath}/explore?file=${encodeURIComponent(selectedComp.path)}`}
-                      className="ca-btn ca-btn-secondary"
-                      style={{ minHeight: "34px", padding: "6px 10px", fontSize: "0.78rem" }}
-                    >
-                      Inspect file
-                    </Link>
-                    <Link
-                      href={`${basePath}/impact`}
-                      className="ca-btn ca-btn-secondary"
-                      style={{ minHeight: "34px", padding: "6px 10px", fontSize: "0.78rem" }}
-                    >
-                      Trace impact
-                    </Link>
-                  </div>
-                </>
-              ) : selectedEdge ? (
-                <div style={{ display: "grid", gap: "10px" }}>
-                  <div className="mono" style={{ fontSize: "0.8125rem", color: "var(--dust)" }}>
-                    Relationship: <span style={{ color: "var(--bone)" }}>{selectedEdge.edge_type}</span>
-                  </div>
-                  <EvidenceChip
-                    path={selectedEdge.source_path}
-                    lineStart={selectedEdge.source_line_start}
-                    evidenceType={selectedEdge.evidence_type}
-                    edgeClass={selectedEdge.resolution_status}
-                  />
-                  <div style={{ fontSize: "0.8rem", color: "var(--silt)" }}>
-                    {selectedEdge.resolution_status === "direct_static"
-                      ? "Directly established from static AST extraction."
-                      : "Possible relationship inferred heuristically."}
-                  </div>
+                  <div style={{ fontSize: "0.72rem", color: "#8E8D9E" }}>Components</div>
                 </div>
-              ) : null}
-            </motion.aside>
-          ) : null}
-        </AnimatePresence>
+                <div>
+                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "#A78BFA" }}>
+                    {data.summary.connections_count}
+                  </div>
+                  <div style={{ fontSize: "0.72rem", color: "#8E8D9E" }}>Connections</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom-Right Zoom & Fit Controls */}
+            <div
+              data-graph-interactive="true"
+              style={{
+                position: "absolute",
+                right: "18px",
+                bottom: "18px",
+                zIndex: 8,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: "4px",
+                borderRadius: "10px",
+                background: "rgba(15, 14, 21, 0.9)",
+                border: "1px solid rgba(255, 255, 255, 0.09)",
+              }}
+            >
+              <button
+                type="button"
+                aria-label="Zoom in"
+                onClick={() => setZoom((z) => Math.min(1.9, Number((z + 0.15).toFixed(2))))}
+                style={{
+                  width: "30px",
+                  height: "30px",
+                  borderRadius: "7px",
+                  border: 0,
+                  background: "transparent",
+                  color: "#C9C8D4",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                }}
+              >
+                <ZoomIn size={14} strokeWidth={1.7} />
+              </button>
+              <button
+                type="button"
+                aria-label="Zoom out"
+                onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.15).toFixed(2))))}
+                style={{
+                  width: "30px",
+                  height: "30px",
+                  borderRadius: "7px",
+                  border: 0,
+                  background: "transparent",
+                  color: "#C9C8D4",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                }}
+              >
+                <ZoomOut size={14} strokeWidth={1.7} />
+              </button>
+              <button
+                type="button"
+                aria-label="Reset and fit graph"
+                onClick={() => {
+                  setZoom(1);
+                  setPan({ x: 0, y: 0 });
+                }}
+                style={{
+                  height: "30px",
+                  padding: "0 10px",
+                  borderRadius: "7px",
+                  border: 0,
+                  background: "rgba(255, 255, 255, 0.05)",
+                  color: "#E4E3EC",
+                  fontSize: "0.75rem",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  cursor: "pointer",
+                }}
+              >
+                <Maximize2 size={12} strokeWidth={1.7} />
+                <span>Fit</span>
+              </button>
+            </div>
+          </div>
+        ) : mode === "investigation" ? (
+          <div style={{ padding: "32px 28px", maxWidth: "720px", margin: "0 auto", width: "100%", display: "grid", gap: "20px" }}>
+            <div style={{ display: "grid", gap: "6px" }}>
+              <h2 className="h2-title" style={{ fontSize: "1.4rem" }}>Ask with receipts</h2>
+              <p style={{ margin: 0, color: "#9A99AA", fontSize: "0.9rem" }}>
+                Ask any question about {owner}/{repo}. Every claim points back to a file and commit.
+              </p>
+            </div>
+
+            <form onSubmit={handleQuickAsk} style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <input
+                type="text"
+                value={quickQuestion}
+                onChange={(e) => setQuickQuestion(e.target.value)}
+                placeholder={`Ask about ${selectedComp?.file_name || repo}...`}
+                aria-label={`Ask a question about ${owner}/${repo}`}
+                style={{
+                  flex: "1 1 260px",
+                  minHeight: "42px",
+                  padding: "8px 12px",
+                  borderRadius: "8px",
+                  background: "rgba(255, 255, 255, 0.04)",
+                  border: "1px solid rgba(255, 255, 255, 0.12)",
+                  color: "#F3F2F7",
+                  fontSize: "0.9rem",
+                }}
+              />
+              <button
+                type="submit"
+                style={{
+                  minHeight: "42px",
+                  padding: "8px 16px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(167, 139, 250, 0.4)",
+                  background: "rgba(139, 92, 246, 0.25)",
+                  color: "#F5F3FF",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Ask
+              </button>
+            </form>
+
+            <div style={{ display: "grid", gap: "8px" }}>
+              <div style={{ fontSize: "0.78rem", color: "#8E8D9E" }}>Quick investigations</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                <Link
+                  href={`${basePath}/ask?q=${encodeURIComponent(`How does ${selectedComp?.file_name || repo} work?`)}`}
+                  style={{
+                    padding: "8px 12px",
+                    borderRadius: "8px",
+                    background: "rgba(255, 255, 255, 0.04)",
+                    border: "1px solid rgba(255, 255, 255, 0.08)",
+                    color: "#D4D3E0",
+                    fontSize: "0.8rem",
+                    textDecoration: "none",
+                  }}
+                >
+                  How does {selectedComp?.file_name || repo} work?
+                </Link>
+                <Link
+                  href={`${basePath}/impact`}
+                  style={{
+                    padding: "8px 12px",
+                    borderRadius: "8px",
+                    background: "rgba(255, 255, 255, 0.04)",
+                    border: "1px solid rgba(255, 255, 255, 0.08)",
+                    color: "#D4D3E0",
+                    fontSize: "0.8rem",
+                    textDecoration: "none",
+                  }}
+                >
+                  Trace dependency impact
+                </Link>
+                <Link
+                  href={`${basePath}/signals`}
+                  style={{
+                    padding: "8px 12px",
+                    borderRadius: "8px",
+                    background: "rgba(255, 255, 255, 0.04)",
+                    border: "1px solid rgba(255, 255, 255, 0.08)",
+                    color: "#D4D3E0",
+                    fontSize: "0.8rem",
+                    textDecoration: "none",
+                  }}
+                >
+                  View codebase signals
+                </Link>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div style={{ padding: "24px 28px", overflowY: "auto", display: "grid", gap: "18px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+              <div>
+                <h2 className="h2-title" style={{ fontSize: "1.35rem" }}>Commit density strata</h2>
+                <p style={{ margin: "4px 0 0", color: "#9A99AA", fontSize: "0.86rem" }}>
+                  See where commits pile up and which files keep changing.
+                </p>
+              </div>
+              <Link
+                href={`${basePath}/history`}
+                style={{
+                  padding: "7px 12px",
+                  borderRadius: "8px",
+                  background: "rgba(139, 92, 246, 0.2)",
+                  border: "1px solid rgba(167, 139, 250, 0.35)",
+                  color: "#F5F3FF",
+                  fontSize: "0.8rem",
+                  textDecoration: "none",
+                }}
+              >
+                Open full history
+              </Link>
+            </div>
+            <StrataTimeline
+              commits={commits}
+              onSelectCommit={(sha) => router.push(`${basePath}/history?commit=${encodeURIComponent(sha)}`)}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Underneath the graph: "How {owner}/{repo} works" */}
-      <section
-        aria-label={`How ${owner}/${repo} works`}
-        style={{
-          borderTop: "1px solid var(--line)",
-          paddingTop: "24px",
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-          gap: "24px",
-          alignItems: "start",
-        }}
-      >
-        <div style={{ display: "grid", gap: "10px" }}>
-          <h2 className="h3-title">How {owner}/{repo} works</h2>
-          <p style={{ margin: 0, color: "var(--dust)", fontSize: "0.9375rem", lineHeight: 1.65, maxWidth: "64ch" }}>
-            {data.summary.text}
-          </p>
-          <div style={{ display: "flex", gap: "24px", paddingTop: "8px" }}>
-            <div>
-              <div className="mono" style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--bone)" }}>
-                {data.summary.components_count}
-              </div>
-              <div style={{ fontSize: "0.78rem", color: "var(--silt)" }}>Components</div>
-            </div>
-            <div>
-              <div className="mono" style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--verdigris)" }}>
-                {data.summary.connections_count}
-              </div>
-              <div style={{ fontSize: "0.78rem", color: "var(--silt)" }}>Connections</div>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ display: "grid", gap: "10px" }}>
-          <h3 style={{ margin: 0, fontSize: "0.875rem", color: "var(--dust)", fontWeight: 600 }}>
-            Main entry points
-          </h3>
-          <div style={{ display: "grid", gap: "8px" }}>
-            {data.summary.entry_points.map((ep) => {
-              const comp = data.components.find((c) => c.path === ep.path);
-              return (
+      {/* Right-hand Contextual Inspector */}
+      <AnimatePresence>
+        {selectedComp ? (
+          <motion.aside
+            key={selectedComp.id}
+            aria-label="Component inspector"
+            className="ca-inspector-panel"
+            initial={{ opacity: 0, x: 16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 16 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            style={{
+              width: "300px",
+              flexShrink: 0,
+              background: "#0D0C12",
+              borderLeft: "1px solid rgba(255, 255, 255, 0.07)",
+              padding: "16px",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              gap: "18px",
+              overflowY: "auto",
+            }}
+          >
+            <div style={{ display: "grid", gap: "16px" }}>
+              {/* Header */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" }}>
+                <div style={{ display: "flex", gap: "10px", alignItems: "center", minWidth: 0 }}>
+                  <span
+                    style={{
+                      width: "34px",
+                      height: "34px",
+                      borderRadius: "8px",
+                      background: "rgba(139, 92, 246, 0.16)",
+                      border: "1px solid rgba(167, 139, 250, 0.28)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "#C4B5FD",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <FileCode2 size={17} strokeWidth={1.7} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <h3
+                      style={{
+                        margin: 0,
+                        fontSize: "0.95rem",
+                        fontWeight: 600,
+                        color: "#F3F2F7",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {selectedComp.file_name}
+                    </h3>
+                    <div style={{ fontSize: "0.75rem", color: "#8E8D9E" }}>
+                      {languageRoleLabel(selectedComp.language, selectedComp.file_name)}
+                    </div>
+                  </div>
+                </div>
                 <button
-                  key={ep.path}
                   type="button"
-                  onClick={() => comp && focusComponent(comp.id)}
+                  onClick={() => setSelectedCompId(null)}
+                  aria-label="Close inspector"
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "baseline",
-                    gap: "12px",
-                    textAlign: "left",
-                    padding: "8px 12px",
-                    background: "var(--soil-1)",
-                    border: "1px solid var(--line)",
-                    borderRadius: "var(--radius-data)",
-                    cursor: comp ? "pointer" : "default",
+                    background: "transparent",
+                    border: 0,
+                    color: "#717082",
+                    cursor: "pointer",
+                    padding: "4px",
                   }}
                 >
-                  <span className="mono" style={{ fontSize: "0.8125rem", color: "var(--bone)" }}>
-                    {ep.file}
-                  </span>
-                  <span style={{ fontSize: "0.78rem", color: "var(--silt)" }}>{ep.role}</span>
+                  <X size={15} strokeWidth={1.7} />
                 </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+              </div>
+
+              <p style={{ margin: 0, fontSize: "0.8rem", lineHeight: 1.5, color: "#A1A0B0" }}>
+                Located at <span className="mono" style={{ color: "#D4D3E0" }}>{selectedComp.path}</span>.{" "}
+                {selectedComp.line_count > 0 ? `${selectedComp.line_count} lines.` : ""}
+              </p>
+
+              {/* Used by */}
+              <div style={{ display: "grid", gap: "8px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#D4D3E0" }}>Used by</span>
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: "0.72rem",
+                      padding: "1px 7px",
+                      borderRadius: "6px",
+                      background: "rgba(139, 92, 246, 0.16)",
+                      color: "#C4B5FD",
+                    }}
+                  >
+                    {selectedCompConnections.incoming.length}
+                  </span>
+                </div>
+                {selectedCompConnections.incoming.length === 0 ? (
+                  <div style={{ fontSize: "0.76rem", color: "#717082" }}>No incoming static edges.</div>
+                ) : (
+                  <div style={{ display: "grid", gap: "4px" }}>
+                    {selectedCompConnections.incoming.slice(0, 8).map((c) => {
+                      const src = compById.get(c.source_id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => focusComponent(c.source_id)}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "8px",
+                            textAlign: "left",
+                            padding: "6px 8px",
+                            borderRadius: "7px",
+                            background: "rgba(255, 255, 255, 0.03)",
+                            border: "1px solid rgba(255, 255, 255, 0.06)",
+                            color: "#D4D3E0",
+                            fontSize: "0.78rem",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span style={{ color: "#93C5FD", fontSize: "0.72rem" }}>↙</span>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {src?.file_name || c.source_label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {selectedCompConnections.incoming.length > 8 ? (
+                      <div style={{ fontSize: "0.72rem", color: "#717082", paddingLeft: "4px" }}>
+                        +{selectedCompConnections.incoming.length - 8} more callers
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+
+              {/* Uses */}
+              <div style={{ display: "grid", gap: "8px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#D4D3E0" }}>Uses</span>
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: "0.72rem",
+                      padding: "1px 7px",
+                      borderRadius: "6px",
+                      background: "rgba(139, 92, 246, 0.16)",
+                      color: "#C4B5FD",
+                    }}
+                  >
+                    {selectedCompConnections.outgoing.length}
+                  </span>
+                </div>
+                {selectedCompConnections.outgoing.length === 0 ? (
+                  <div style={{ fontSize: "0.76rem", color: "#717082" }}>No outgoing static edges.</div>
+                ) : (
+                  <div style={{ display: "grid", gap: "4px" }}>
+                    {selectedCompConnections.outgoing.slice(0, 8).map((c) => {
+                      const tgt = compById.get(c.target_id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => focusComponent(c.target_id)}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "8px",
+                            textAlign: "left",
+                            padding: "6px 8px",
+                            borderRadius: "7px",
+                            background: "rgba(255, 255, 255, 0.03)",
+                            border: "1px solid rgba(255, 255, 255, 0.06)",
+                            color: "#D4D3E0",
+                            fontSize: "0.78rem",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span style={{ color: "#FDE68A", fontSize: "0.72rem" }}>↗</span>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {tgt?.file_name || c.target_label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {selectedCompConnections.outgoing.length > 8 ? (
+                      <div style={{ fontSize: "0.72rem", color: "#717082", paddingLeft: "4px" }}>
+                        +{selectedCompConnections.outgoing.length - 8} more dependencies
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+
+              {/* Last modified */}
+              <div style={{ display: "grid", gap: "6px", paddingTop: "8px", borderTop: "1px solid rgba(255, 255, 255, 0.07)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", color: "#A1A0B0", fontWeight: 600 }}>
+                  <Clock size={12} strokeWidth={1.7} />
+                  <span>Last modified</span>
+                </div>
+                <div style={{ fontSize: "0.78rem", color: "#D4D3E0" }}>
+                  {formatRelativeTime(selectedFileCommit?.authored_at)}
+                </div>
+                <div
+                  className="mono"
+                  style={{
+                    fontSize: "0.73rem",
+                    color: "#8E8D9E",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {(selectedFileCommit?.sha || data.commit_sha).slice(0, 7)}
+                  {selectedFileCommit?.message ? ` · ${selectedFileCommit.message}` : ""}
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Actions */}
+            <div style={{ display: "grid", gap: "8px", paddingTop: "12px", borderTop: "1px solid rgba(255, 255, 255, 0.07)" }}>
+              <a
+                href={selectedComp.github_url}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "8px",
+                  minHeight: "38px",
+                  padding: "8px 12px",
+                  borderRadius: "8px",
+                  background: "rgba(255, 255, 255, 0.06)",
+                  border: "1px solid rgba(255, 255, 255, 0.1)",
+                  color: "#F3F2F7",
+                  fontSize: "0.8rem",
+                  fontWeight: 500,
+                  textDecoration: "none",
+                }}
+              >
+                <ExternalLink size={14} strokeWidth={1.7} />
+                <span>View on GitHub →</span>
+              </a>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.74rem", paddingInline: "2px" }}>
+                <Link
+                  href={`${basePath}/explore?file=${encodeURIComponent(selectedComp.path)}`}
+                  style={{ color: "#9A99AA", textDecoration: "none" }}
+                >
+                  Inspect source
+                </Link>
+                <Link
+                  href={`${basePath}/impact`}
+                  style={{ color: "#9A99AA", textDecoration: "none" }}
+                >
+                  Trace impact
+                </Link>
+              </div>
+            </div>
+          </motion.aside>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

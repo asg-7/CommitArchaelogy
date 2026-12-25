@@ -9,14 +9,13 @@ export default function HowItWorksPage() {
       <MarketingNav />
 
       <main className="ca-container" style={{ paddingBlock: "64px 96px", display: "grid", gap: "56px" }}>
-        <header style={{ maxWidth: "68ch" }}>
+        <header style={{ maxWidth: "64ch" }}>
           <h1 className="display-l" style={{ marginBottom: "18px" }}>
-            How Commit Archaeology reads a repository
+            How it works
           </h1>
           <p style={{ fontSize: "1.125rem", color: "var(--dust)", margin: 0 }}>
-            Every finding starts with deterministic Git inspection and Tree-sitter AST parsing.
-            Repository code is never executed. The optional language model only explains records
-            already retrieved from PostgreSQL.
+            Drop in a public GitHub URL. We map the code, trace the history, and answer your
+            question with the exact file and commit behind it. No code execution. No guessing.
           </p>
         </header>
 
@@ -27,28 +26,28 @@ export default function HowItWorksPage() {
           <div style={{ display: "grid", gap: "0" }}>
             {[
               [
-                "Validate and canonicalise",
-                "Accepts public https://github.com/owner/repo URLs. Rejects IP literals, private network ranges, custom ports, and off-host redirects.",
+                "Validate and normalize",
+                "Accepts public GitHub URLs. Rejects private network ranges, custom ports, and off-host redirects.",
               ],
               [
-                "Hardened partial clone",
-                "Clones with --filter=blob:none --no-checkout --single-branch --no-recurse-submodules, hooks disabled, symlinks disabled, and reads blobs strictly by Git object ID.",
+                "Read-only shallow clone",
+                "Clones with hooks and symlinks disabled. Reads blobs directly by Git object ID.",
               ],
               [
-                "Tree-sitter AST extraction",
-                "Parses Python, TypeScript, TSX, and JavaScript files. Syntax errors mark only that file partial instead of crashing the snapshot.",
+                "Static AST parsing",
+                "Parses Python, TypeScript, TSX, and JavaScript. Syntax errors mark only that file partial.",
               ],
               [
-                "Provenance graph construction",
-                "Records every edge with evidence_type, file:line span, parser_version, and class: direct static, heuristic, or unresolved.",
+                "Provenance graph",
+                "Records every edge with file, line span, and class: direct static, heuristic, or unresolved.",
               ],
               [
-                "Git history & rename lineage",
-                "Captures commit SHAs, parent links, timestamps, authors, diff stats, and file renames directly from git log.",
+                "Commit history",
+                "Captures commit SHAs, timestamps, authors, diff stats, and file renames from Git log.",
               ],
               [
-                "Bounded Q&A & citation validator",
-                "Retrieves exact symbols, graph neighbours, full-text matches, and commits within a 10,000-token cap; strips any unresolvable citation before display.",
+                "Grounded answers",
+                "Every claim points back to a real file and a real commit. Unverified citations are stripped.",
               ],
             ].map(([title, body]) => (
               <div

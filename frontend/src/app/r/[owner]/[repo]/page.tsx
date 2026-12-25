@@ -5,7 +5,13 @@ import { use, useCallback, useEffect, useState } from "react";
 
 import { ArchitectureGraph } from "@/components/app/ArchitectureGraph";
 import { RepoShell } from "@/components/app/RepoShell";
-import { apiFetch, type ArchitectureResponse, type RepositoryDetailResponse } from "@/lib/api";
+import {
+  apiFetch,
+  type ArchitectureResponse,
+  type CommitItem,
+  type RepositoryDetailResponse,
+  type TreeFileItem,
+} from "@/lib/api";
 
 export default function RepositoryGraphHomePage({
   params,
@@ -15,6 +21,8 @@ export default function RepositoryGraphHomePage({
   const { owner, repo } = use(params);
   const [detail, setDetail] = useState<RepositoryDetailResponse | null>(null);
   const [arch, setArch] = useState<ArchitectureResponse | null>(null);
+  const [treeItems, setTreeItems] = useState<TreeFileItem[]>([]);
+  const [commits, setCommits] = useState<CommitItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
 
@@ -26,10 +34,18 @@ export default function RepositoryGraphHomePage({
       setDetail(res);
       setError(null);
       if (res.snapshot.status === "ready" || res.snapshot.status === "partial") {
-        const archRes = await apiFetch<ArchitectureResponse>(
-          `/api/repositories/by-name/${byNamePath}/architecture`
-        );
+        const [archRes, treeRes, commitsRes] = await Promise.all([
+          apiFetch<ArchitectureResponse>(`/api/repositories/by-name/${byNamePath}/architecture`),
+          apiFetch<{ items: TreeFileItem[] }>(`/api/repositories/by-name/${byNamePath}/tree?limit=500`).catch(
+            () => ({ items: [] as TreeFileItem[] })
+          ),
+          apiFetch<{ items: CommitItem[] }>(`/api/repositories/by-name/${byNamePath}/commits?limit=30`).catch(
+            () => ({ items: [] as CommitItem[] })
+          ),
+        ]);
         setArch(archRes);
+        setTreeItems(treeRes.items || []);
+        setCommits(commitsRes.items || []);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not load repository.");
@@ -169,9 +185,13 @@ export default function RepositoryGraphHomePage({
       commitSha={snap.commit_sha}
       status={snap.status}
     >
-      <div className="ca-container" style={{ paddingBlock: "22px 64px" }}>
-        <ArchitectureGraph owner={owner} repo={repo} data={arch} />
-      </div>
+      <ArchitectureGraph
+        owner={owner}
+        repo={repo}
+        data={arch}
+        treeItems={treeItems}
+        commits={commits}
+      />
     </RepoShell>
   );
 }

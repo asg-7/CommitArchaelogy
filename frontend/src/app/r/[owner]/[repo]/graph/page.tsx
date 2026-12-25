@@ -6,7 +6,7 @@ import { Suspense, use, useEffect, useState } from "react";
 import { ArchitectureGraph } from "@/components/app/ArchitectureGraph";
 import { GraphView } from "@/components/app/GraphView";
 import { RepoShell } from "@/components/app/RepoShell";
-import { apiFetch, type ArchitectureResponse, type EdgeItem, type GraphNodeItem } from "@/lib/api";
+import { apiFetch, type ArchitectureResponse, type CommitItem, type EdgeItem, type GraphNodeItem, type TreeFileItem } from "@/lib/api";
 
 interface GraphApiResponse {
   snapshot_id: string;
@@ -29,6 +29,8 @@ function GraphPageInner({ owner, repo }: { owner: string; repo: string }) {
   const focusedMode = Boolean(centerId || centerPath);
 
   const [arch, setArch] = useState<ArchitectureResponse | null>(null);
+  const [treeItems, setTreeItems] = useState<TreeFileItem[]>([]);
+  const [commits, setCommits] = useState<CommitItem[]>([]);
   const [graph, setGraph] = useState<GraphApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,9 +39,19 @@ function GraphPageInner({ owner, repo }: { owner: string; repo: string }) {
 
   useEffect(() => {
     if (!focusedMode) {
-      apiFetch<ArchitectureResponse>(`/api/repositories/${slug}/architecture`)
-        .then((res) => {
-          setArch(res);
+      Promise.all([
+        apiFetch<ArchitectureResponse>(`/api/repositories/${slug}/architecture`),
+        apiFetch<{ items: TreeFileItem[] }>(`/api/repositories/${slug}/tree?limit=500`).catch(
+          () => ({ items: [] as TreeFileItem[] })
+        ),
+        apiFetch<{ items: CommitItem[] }>(`/api/repositories/${slug}/commits?limit=30`).catch(
+          () => ({ items: [] as CommitItem[] })
+        ),
+      ])
+        .then(([archRes, treeRes, commitsRes]) => {
+          setArch(archRes);
+          setTreeItems(treeRes.items || []);
+          setCommits(commitsRes.items || []);
           setError(null);
         })
         .catch((err: Error) => setError(err.message));
@@ -77,12 +89,14 @@ function GraphPageInner({ owner, repo }: { owner: string; repo: string }) {
       commitSha={arch?.commit_sha || graph?.commit_sha}
       status={error ? "error" : "ready"}
     >
-      <div className="ca-container" style={{ paddingBlock: "22px 64px", display: "grid", gap: "18px" }}>
-        {error ? (
+      {error ? (
+        <div className="ca-container" style={{ paddingBlock: "22px 64px" }}>
           <p className="ca-error-shake" role="alert" style={{ color: "var(--madder)" }}>
             {error}
           </p>
-        ) : focusedMode && graph ? (
+        </div>
+      ) : focusedMode && graph ? (
+        <div className="ca-container" style={{ paddingBlock: "22px 64px", display: "grid", gap: "18px" }}>
           <GraphView
             owner={owner}
             repo={repo}
@@ -98,12 +112,14 @@ function GraphPageInner({ owner, repo }: { owner: string; repo: string }) {
             onChangeEdgeClass={(cls) => updateParams({ edge_class: cls })}
             onChangeDirectory={(dir) => updateParams({ directory: dir })}
           />
-        ) : arch ? (
-          <ArchitectureGraph owner={owner} repo={repo} data={arch} />
-        ) : (
+        </div>
+      ) : arch ? (
+        <ArchitectureGraph owner={owner} repo={repo} data={arch} treeItems={treeItems} commits={commits} />
+      ) : (
+        <div className="ca-container" style={{ paddingBlock: "22px 64px" }}>
           <div className="ca-skeleton" style={{ height: "480px" }} />
-        )}
-      </div>
+        </div>
+      )}
     </RepoShell>
   );
 }

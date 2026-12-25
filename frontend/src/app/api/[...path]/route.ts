@@ -825,8 +825,12 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
         path: m.path,
         role: m.definition || `${m.in_degree} incoming, ${m.out_degree} outgoing connections`,
       }));
-      const langs = (bundle.detail.overview?.languages || []).slice(0, 3).map((l: any) => l.language).join(", ");
-      const summary = `${bundle.detail.repository.owner}/${bundle.detail.repository.name} is a ${langs || "software"} codebase organized across ${groupMap.size} module groups and ${fileMap.size} parsed source components. The architecture centers around ${entryPoints.slice(0, 3).map((e: any) => e.file).join(", ")}, connected by ${archEdges.length} statically verified relationships.`;
+      const rawLangs = (bundle.detail.overview?.languages || [])
+        .map((l: any) => String(l.language || "").trim())
+        .filter((l: string) => l && l.toLowerCase() !== "other");
+      const langs = rawLangs.slice(0, 3).join(", ");
+      const hubs = entryPoints.slice(0, 3).map((e: any) => e.file).join(", ");
+      const summary = `${bundle.detail.repository.name} uses ${langs || "source"} across ${fileMap.size} files. Core logic centers around ${hubs || "its main modules"} with ${archEdges.length} static links.`;
 
       return NextResponse.json({
         snapshot_id: bundle.detail.snapshot.id,
