@@ -584,6 +584,63 @@ export function ArchitectureGraph({
       }}
     >
       <style jsx global>{`
+        @keyframes ca-arch-edge-pulse {
+          0% {
+            stroke-dashoffset: 22;
+            opacity: 0.22;
+          }
+          18% {
+            opacity: 0.96;
+          }
+          78% {
+            opacity: 0.96;
+          }
+          100% {
+            stroke-dashoffset: -100;
+            opacity: 0.22;
+          }
+        }
+        @keyframes ca-arch-arrow-illuminate {
+          0%, 56% {
+            opacity: 0.26;
+          }
+          76% {
+            opacity: 1;
+          }
+          92%, 100% {
+            opacity: 0.26;
+          }
+        }
+        .ca-arch-pulse-beam {
+          animation: ca-arch-edge-pulse 3.2s linear infinite;
+        }
+        .ca-arch-pulse-arrow {
+          animation: ca-arch-arrow-illuminate 3.2s linear infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .ca-arch-pulse-beam {
+            animation: none !important;
+            stroke-dasharray: none !important;
+            stroke-dashoffset: 0 !important;
+            opacity: 0.85 !important;
+          }
+          .ca-arch-pulse-arrow {
+            animation: none !important;
+            opacity: 0.9 !important;
+          }
+        }
+        .ca-inspector-panel {
+          position: absolute;
+          top: 14px;
+          right: 14px;
+          bottom: 64px;
+          width: 280px;
+          z-index: 12;
+          border-radius: 12px;
+          border: 1px solid rgba(255, 255, 255, 0.09);
+          background: rgba(13, 12, 18, 0.9);
+          backdrop-filter: blur(12px);
+        }
         @media (max-width: 980px) {
           .ca-workspace-shell {
             flex-direction: column;
@@ -602,7 +659,9 @@ export function ArchitectureGraph({
             border-bottom: 1px solid rgba(255, 255, 255, 0.08);
           }
           .ca-inspector-panel {
+            position: static !important;
             width: 100% !important;
+            border-radius: 0 !important;
             border-left: none !important;
             border-top: 1px solid rgba(255, 255, 255, 0.08);
           }
@@ -614,7 +673,7 @@ export function ArchitectureGraph({
         aria-label="Workspace navigation"
         className="ca-icon-rail"
         style={{
-          width: "48px",
+          width: "44px",
           flexShrink: 0,
           background: "#0D0C12",
           borderRight: "1px solid rgba(255, 255, 255, 0.07)",
@@ -745,13 +804,13 @@ export function ArchitectureGraph({
         </Link>
       </nav>
 
-      {/* Collapsible Repository Sidebar */}
+      {/* Collapsible Repository Sidebar (compact <=224px to preserve >=75% canvas width) */}
       {sidebarOpen ? (
         <aside
           aria-label="Repository files"
           className="ca-repo-sidebar"
           style={{
-            width: "248px",
+            width: "224px",
             flexShrink: 0,
             background: "#0D0C12",
             borderRight: "1px solid rgba(255, 255, 255, 0.07)",
@@ -760,10 +819,10 @@ export function ArchitectureGraph({
             justifyContent: "space-between",
           }}
         >
-          <div style={{ padding: "12px", display: "grid", gap: "10px", overflowY: "auto", maxHeight: "calc(100vh - 160px)" }}>
+          <div style={{ padding: "10px", display: "grid", gap: "8px", overflowY: "auto", maxHeight: "calc(100vh - 230px)" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: "0.84rem", fontWeight: 600, color: "#E4E3EC" }}>
-                Repository
+              <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "#E4E3EC" }}>
+                Explorer
               </span>
               <button
                 type="button"
@@ -775,100 +834,185 @@ export function ArchitectureGraph({
                   border: 0,
                   color: "#717082",
                   cursor: "pointer",
-                  padding: "4px",
+                  padding: "3px",
                   display: "inline-flex",
                 }}
               >
-                <PanelLeftClose size={14} strokeWidth={1.7} />
+                <PanelLeftClose size={13} strokeWidth={1.7} />
               </button>
             </div>
 
-            <div style={{ position: "relative" }}>
-              <Search
-                size={13}
-                strokeWidth={1.7}
-                aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  left: "9px",
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  color: "#717082",
-                  pointerEvents: "none",
-                }}
-              />
-              <input
-                type="search"
-                value={fileQuery}
-                onChange={(e) => setFileQuery(e.target.value)}
-                placeholder="Search files..."
-                aria-label="Search repository files"
-                style={{
-                  width: "100%",
-                  padding: "6px 10px 6px 28px",
-                  fontSize: "0.78rem",
-                  background: "rgba(255, 255, 255, 0.04)",
-                  border: "1px solid rgba(255, 255, 255, 0.08)",
-                  borderRadius: "7px",
-                  color: "#E4E3EC",
-                }}
-              />
+            {/* Compact Structure entry */}
+            <button
+              type="button"
+              onClick={() => setMode("structure")}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "6px",
+                padding: "6px 8px",
+                borderRadius: "6px",
+                border: mode === "structure" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid rgba(255, 255, 255, 0.06)",
+                background: mode === "structure" ? "rgba(139, 92, 246, 0.16)" : "rgba(255, 255, 255, 0.02)",
+                color: mode === "structure" ? "#EDE9FE" : "#C9C8D4",
+                fontSize: "0.76rem",
+                fontWeight: 500,
+                cursor: "pointer",
+              }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                <Network size={13} strokeWidth={1.7} style={{ color: "#A78BFA" }} />
+                <span>Structure</span>
+              </span>
+              <span className="mono" style={{ fontSize: "0.68rem", color: "#9A99AA" }}>
+                {data.summary.components_count}
+              </span>
+            </button>
+
+            {/* Compact File search entry */}
+            <div style={{ display: "grid", gap: "4px" }}>
+              <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "#7E7D91", textTransform: "uppercase", letterSpacing: "0.04em", paddingInline: "2px" }}>
+                File search
+              </div>
+              <div style={{ position: "relative" }}>
+                <Search
+                  size={12}
+                  strokeWidth={1.7}
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    left: "8px",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    color: "#717082",
+                    pointerEvents: "none",
+                  }}
+                />
+                <input
+                  type="search"
+                  value={fileQuery}
+                  onChange={(e) => setFileQuery(e.target.value)}
+                  placeholder="Search files..."
+                  aria-label="Search repository files"
+                  style={{
+                    width: "100%",
+                    padding: "5px 8px 5px 25px",
+                    fontSize: "0.75rem",
+                    background: "rgba(255, 255, 255, 0.04)",
+                    border: "1px solid rgba(255, 255, 255, 0.08)",
+                    borderRadius: "6px",
+                    color: "#E4E3EC",
+                  }}
+                />
+              </div>
             </div>
 
             <div style={{ marginTop: "2px" }}>{renderFolder(fileTreeRoot)}</div>
           </div>
 
-          {/* Investigations shortcut section */}
+          {/* Compact Investigations & Safe Removal */}
           <div
             style={{
               borderTop: "1px solid rgba(255, 255, 255, 0.07)",
-              padding: "12px",
+              padding: "10px",
               display: "grid",
-              gap: "8px",
+              gap: "6px",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.76rem", fontWeight: 600, color: "#9A99AA" }}>
-              <Zap size={12} strokeWidth={1.8} style={{ color: "#FBBF24" }} />
+            <div style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "0.7rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              <Zap size={11} strokeWidth={1.8} style={{ color: "#FBBF24" }} />
               <span>Investigations</span>
             </div>
-            <Link
-              href={`${basePath}/ask?q=${encodeURIComponent(
-                `Can we remove ${selectedComp?.file_name || "this file"}?`
-              )}`}
+            <div style={{ display: "grid", gap: "3px" }}>
+              <Link
+                href={`${basePath}/ask?q=${encodeURIComponent(
+                  "What ideas or approaches were tried and reverted or rejected in this repository?"
+                )}`}
+                style={{
+                  padding: "4px 7px",
+                  borderRadius: "5px",
+                  background: "rgba(255, 255, 255, 0.025)",
+                  border: "1px solid rgba(255, 255, 255, 0.05)",
+                  color: "#D1D0DC",
+                  fontSize: "0.73rem",
+                  textDecoration: "none",
+                }}
+              >
+                Rejected Idea Check
+              </Link>
+              <Link
+                href={`${basePath}/signals`}
+                style={{
+                  padding: "4px 7px",
+                  borderRadius: "5px",
+                  background: "rgba(255, 255, 255, 0.025)",
+                  border: "1px solid rgba(255, 255, 255, 0.05)",
+                  color: "#D1D0DC",
+                  fontSize: "0.73rem",
+                  textDecoration: "none",
+                }}
+              >
+                Repo Liveness
+              </Link>
+              <Link
+                href={`${basePath}/ask?q=${encodeURIComponent(
+                  "Which dependencies or core modules have risky upgrade or breaking-change history?"
+                )}`}
+                style={{
+                  padding: "4px 7px",
+                  borderRadius: "5px",
+                  background: "rgba(255, 255, 255, 0.025)",
+                  border: "1px solid rgba(255, 255, 255, 0.05)",
+                  color: "#D1D0DC",
+                  fontSize: "0.73rem",
+                  textDecoration: "none",
+                }}
+              >
+                Dependency Upgrade Check
+              </Link>
+            </div>
+
+            <div
               style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "8px",
-                padding: "7px 9px",
-                borderRadius: "7px",
-                background: "rgba(255, 255, 255, 0.03)",
-                border: "1px solid rgba(255, 255, 255, 0.06)",
-                color: "#D1D0DC",
-                fontSize: "0.77rem",
-                textDecoration: "none",
+                marginTop: "2px",
+                padding: "6px 7px",
+                borderRadius: "6px",
+                background: "rgba(139, 92, 246, 0.07)",
+                border: "1px solid rgba(167, 139, 250, 0.18)",
+                display: "grid",
+                gap: "3px",
               }}
             >
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                Can we remove this?
-              </span>
-              <span
+              <Link
+                href={`${basePath}/ask?q=${encodeURIComponent(
+                  `Can we safely remove ${selectedComp?.file_name || "this file"}?`
+                )}`}
                 style={{
-                  width: "6px",
-                  height: "6px",
-                  borderRadius: "999px",
-                  background: "#8B5CF6",
-                  flexShrink: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "6px",
+                  color: "#EDE9FE",
+                  fontSize: "0.74rem",
+                  fontWeight: 600,
+                  textDecoration: "none",
                 }}
-              />
-            </Link>
-            <div style={{ display: "flex", gap: "10px", fontSize: "0.74rem", paddingInline: "2px" }}>
-              <Link href={`${basePath}/impact`} style={{ color: "#8E8D9E", textDecoration: "none" }}>
-                Trace impact
+              >
+                <span>Safe Removal</span>
+                <span
+                  style={{
+                    width: "6px",
+                    height: "6px",
+                    borderRadius: "999px",
+                    background: "#A78BFA",
+                    flexShrink: 0,
+                  }}
+                />
               </Link>
-              <Link href={`${basePath}/signals`} style={{ color: "#8E8D9E", textDecoration: "none" }}>
-                Signals
-              </Link>
+              <p style={{ margin: 0, fontSize: "0.66rem", lineHeight: 1.35, color: "#8E8D9E" }}>
+                Static imports only — dynamic imports, reflection, and runtime wiring are not detected.
+              </p>
             </div>
           </div>
         </aside>
@@ -1087,9 +1231,8 @@ export function ArchitectureGraph({
                 transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
                 style={{ transformOrigin: `${CANVAS_W / 2}px ${CANVAS_H / 2}px` }}
               >
-                {/* Unlit background edges */}
+                {/* Every directional edge animates a slow travelling light pulse from source -> target */}
                 {layout.edges.map((e, idx) => {
-                  if (litEdges.has(e.id)) return null;
                   const s = layout.pos.get(e.source_id);
                   const t = layout.pos.get(e.target_id);
                   if (!s || !t) return null;
@@ -1103,42 +1246,19 @@ export function ArchitectureGraph({
                   const cy = (s.y + t.y) / 2 + (dx / len) * offset;
                   const pathD = `M ${s.x} ${s.y} Q ${cx} ${cy} ${t.x} ${t.y}`;
 
-                  return (
-                    <path
-                      key={e.id}
-                      d={pathD}
-                      fill="none"
-                      stroke="#2E2D3E"
-                      strokeWidth={1}
-                      strokeDasharray={e.resolution_status !== "direct_static" ? "4 4" : undefined}
-                      opacity={activeCompId ? 0.36 : 0.72}
-                    />
-                  );
-                })}
-
-                {/* Lit directional edges: slowly animated from source to target */}
-                {layout.edges.map((e, idx) => {
-                  if (!litEdges.has(e.id)) return null;
-                  const s = layout.pos.get(e.source_id);
-                  const t = layout.pos.get(e.target_id);
-                  if (!s || !t) return null;
-
-                  const dx = t.x - s.x;
-                  const dy = t.y - s.y;
-                  const len = Math.sqrt(dx * dx + dy * dy) || 1;
-                  const curveSign = idx % 2 === 0 ? 1 : -1;
-                  const offset = Math.min(28, len * 0.14) * curveSign;
-                  const cx = (s.x + t.x) / 2 - (dy / len) * offset;
-                  const cy = (s.y + t.y) / 2 + (dx / len) * offset;
-                  const pathD = `M ${s.x} ${s.y} Q ${cx} ${cy} ${t.x} ${t.y}`;
-
-                  const isOutgoing = e.source_id === activeCompId;
-                  const strokeColor = isOutgoing ? "#FBBF24" : "#93C5FD";
-                  const arrowColor = isOutgoing ? "#FDE68A" : "#BAE6FD";
-                  const glowColor = isOutgoing ? "rgba(245, 158, 11, 0.35)" : "rgba(129, 140, 248, 0.4)";
+                  const isLit = litEdges.has(e.id);
+                  const isIncoming = isLit && e.target_id === activeCompId;
+                  const isOutgoing = isLit && e.source_id === activeCompId;
                   const isHeuristic = e.resolution_status !== "direct_static";
 
-                  // Tangent at t = 1 of quadratic Bezier Q(cx,cy) -> (t.x,t.y)
+                  const pulseColor = isIncoming
+                    ? "#60A5FA"
+                    : isOutgoing
+                    ? "#C084FC"
+                    : isHeuristic
+                    ? "#FBBF24"
+                    : "#A78BFA";
+
                   const tx = t.x - cx;
                   const ty = t.y - cy;
                   const tLen = Math.sqrt(tx * tx + ty * ty) || 1;
@@ -1148,44 +1268,40 @@ export function ArchitectureGraph({
                   const ax = t.x - ux * tipDist;
                   const ay = t.y - uy * tipDist;
                   const angleDeg = (Math.atan2(uy, ux) * 180) / Math.PI;
+                  const delaySec = -((idx % 9) * 0.35);
+                  const edgeOpacity = isLit ? 1 : activeCompId ? 0.38 : 0.72;
 
                   return (
-                    <g key={`lit-${e.id}`}>
-                      {/* Faint guide track */}
+                    <g key={e.id} opacity={edgeOpacity}>
+                      {/* Base hairline guide track */}
                       <path
                         d={pathD}
                         fill="none"
-                        stroke={glowColor}
-                        strokeWidth={4.5}
-                        opacity={0.42}
-                        filter="url(#ca-edge-glow)"
+                        stroke={isLit ? pulseColor : "#2E2D3E"}
+                        strokeWidth={isLit ? 1.4 : 1}
+                        strokeDasharray={isHeuristic ? "4 4" : undefined}
+                        opacity={isLit ? 0.45 : 0.7}
                       />
-                      {/* Slow directional beam from source (0) to end (1) */}
-                      <motion.path
-                        key={`beam-${activeCompId}-${e.id}`}
+                      {/* Slow travelling light pulse strictly from source -> target */}
+                      <path
                         d={pathD}
+                        pathLength={100}
                         fill="none"
-                        stroke={strokeColor}
-                        strokeWidth={2.2}
+                        stroke={pulseColor}
+                        strokeWidth={isLit ? 2.3 : 1.5}
                         strokeLinecap="round"
-                        strokeDasharray={isHeuristic ? "5 4" : undefined}
-                        filter="url(#ca-edge-glow)"
-                        initial={{ pathLength: 0, opacity: 0.25 }}
-                        animate={{ pathLength: 1, opacity: 1 }}
-                        transition={{
-                          pathLength: { duration: 1.05, ease: [0.22, 1, 0.36, 1] },
-                          opacity: { duration: 0.3 },
-                        }}
+                        strokeDasharray="22 78"
+                        filter={isLit ? "url(#ca-edge-glow)" : undefined}
+                        className="ca-arch-pulse-beam"
+                        style={{ animationDelay: `${delaySec}s` }}
                       />
-                      {/* Arrowhead fades in right as the directional beam reaches the target */}
-                      <motion.polygon
-                        key={`arrow-${activeCompId}-${e.id}`}
+                      {/* Arrowhead illuminates as pulse arrives */}
+                      <polygon
                         points="0,-3.5 7,0 0,3.5"
-                        fill={arrowColor}
+                        fill={pulseColor}
                         transform={`translate(${ax}, ${ay}) rotate(${angleDeg})`}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: 0.85, duration: 0.22 }}
+                        className="ca-arch-pulse-arrow"
+                        style={{ animationDelay: `${delaySec}s` }}
                       />
                     </g>
                   );
@@ -1206,19 +1322,19 @@ export function ArchitectureGraph({
                   const nodeColor = isActive
                     ? "#A78BFA"
                     : isIn
-                    ? "#BAE6FD"
+                    ? "#60A5FA"
                     : isOut
-                    ? "#FDE68A"
+                    ? "#C084FC"
                     : isSearchHit
-                    ? "#6FB8A4"
+                    ? "#FBBF24"
                     : "#5B5A70";
 
                   const haloColor = isActive
                     ? "rgba(167, 139, 250, 0.28)"
                     : isIn
-                    ? "rgba(147, 197, 253, 0.24)"
+                    ? "rgba(96, 165, 250, 0.24)"
                     : isOut
-                    ? "rgba(251, 191, 36, 0.24)"
+                    ? "rgba(192, 132, 252, 0.24)"
                     : "transparent";
 
                   const radius = isActive ? Math.max(13, p.r + 3) : isLit ? Math.max(9.5, p.r + 1) : p.r;
@@ -1609,15 +1725,11 @@ export function ArchitectureGraph({
             exit={{ opacity: 0, x: 16 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             style={{
-              width: "300px",
-              flexShrink: 0,
-              background: "#0D0C12",
-              borderLeft: "1px solid rgba(255, 255, 255, 0.07)",
               padding: "16px",
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
-              gap: "18px",
+              gap: "16px",
               overflowY: "auto",
             }}
           >
@@ -1723,7 +1835,7 @@ export function ArchitectureGraph({
                             cursor: "pointer",
                           }}
                         >
-                          <span style={{ color: "#93C5FD", fontSize: "0.72rem" }}>↙</span>
+                          <span style={{ color: "#60A5FA", fontSize: "0.72rem" }}>↙</span>
                           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {src?.file_name || c.source_label}
                           </span>
@@ -1781,7 +1893,7 @@ export function ArchitectureGraph({
                             cursor: "pointer",
                           }}
                         >
-                          <span style={{ color: "#FDE68A", fontSize: "0.72rem" }}>↗</span>
+                          <span style={{ color: "#C084FC", fontSize: "0.72rem" }}>↗</span>
                           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {tgt?.file_name || c.target_label}
                           </span>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
 
 import { ArchitectureGraph } from "@/components/app/ArchitectureGraph";
+import { OrbLoader } from "@/components/app/OrbLoader";
 import { RepoShell } from "@/components/app/RepoShell";
 import {
   apiFetch,
@@ -25,8 +26,14 @@ export default function RepositoryGraphHomePage({
   const [commits, setCommits] = useState<CommitItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [transitionDone, setTransitionDone] = useState(false);
 
   const byNamePath = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const handleTransitionComplete = useCallback(() => setTransitionDone(true), []);
+
+  useEffect(() => {
+    setTransitionDone(false);
+  }, [byNamePath]);
 
   const loadRepo = useCallback(async () => {
     try {
@@ -66,6 +73,7 @@ export default function RepositoryGraphHomePage({
   const handleRetry = async () => {
     if (!detail) return;
     setRetrying(true);
+    setTransitionDone(false);
     try {
       await apiFetch(`/api/repositories/${encodeURIComponent(detail.repository.id)}/refresh`, {
         method: "POST",
@@ -102,9 +110,8 @@ export default function RepositoryGraphHomePage({
   if (!detail) {
     return (
       <RepoShell owner={owner} repo={repo}>
-        <div className="ca-container" style={{ paddingBlock: "28px 64px", display: "grid", gap: "16px" }}>
-          <div className="ca-skeleton" style={{ height: "46px" }} />
-          <div className="ca-skeleton" style={{ height: "500px" }} />
+        <div style={{ position: "relative", minHeight: "calc(100vh - 53px)" }}>
+          <OrbLoader owner={owner} repo={repo} status="queued" />
         </div>
       </RepoShell>
     );
@@ -142,11 +149,15 @@ export default function RepositoryGraphHomePage({
         commitSha={snap.commit_sha}
         status={snap.status}
       >
-        <div className="ca-container" style={{ paddingBlock: "28px 64px", display: "grid", gap: "16px" }}>
-          <div aria-live="polite" style={{ fontSize: "0.9375rem", color: "var(--dust)" }}>
-            Building architecture graph for <span className="mono">{owner}/{repo}</span>…
-          </div>
-          <div className="ca-skeleton" style={{ height: "500px" }} />
+        <div style={{ position: "relative", minHeight: "calc(100vh - 53px)" }}>
+          <OrbLoader
+            owner={owner}
+            repo={repo}
+            status={snap.status}
+            hasArch={Boolean(arch)}
+            filesParsed={snap.files_parsed}
+            symbolsCount={snap.symbols_count}
+          />
         </div>
       </RepoShell>
     );
@@ -185,13 +196,27 @@ export default function RepositoryGraphHomePage({
       commitSha={snap.commit_sha}
       status={snap.status}
     >
-      <ArchitectureGraph
-        owner={owner}
-        repo={repo}
-        data={arch}
-        treeItems={treeItems}
-        commits={commits}
-      />
+      <div style={{ position: "relative", minHeight: "calc(100vh - 53px)" }}>
+        <ArchitectureGraph
+          owner={owner}
+          repo={repo}
+          data={arch}
+          treeItems={treeItems}
+          commits={commits}
+        />
+        {!transitionDone && (
+          <OrbLoader
+            owner={owner}
+            repo={repo}
+            status={snap.status}
+            hasArch={true}
+            filesParsed={snap.files_parsed}
+            symbolsCount={snap.symbols_count}
+            isExpanding={true}
+            onTransitionComplete={handleTransitionComplete}
+          />
+        )}
+      </div>
     </RepoShell>
   );
 }

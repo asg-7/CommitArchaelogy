@@ -52,7 +52,6 @@ export function GraphView({
   compact = false,
 }: GraphViewProps) {
   const [viewMode, setViewMode] = useState<"graph" | "table">("graph");
-  const [edgeCap, setEdgeCap] = useState<number>(18);
   const [selectedEdge, setSelectedEdge] = useState<EdgeItem | null>(edges[0] || null);
   const [selectedNode, setSelectedNode] = useState<GraphNodeItem | null>(
     nodes.find((n) => n.id === centerNodeId) || nodes[0] || null
@@ -65,12 +64,8 @@ export function GraphView({
   });
   const [focusIdx, setFocusIdx] = useState(0);
 
-  useEffect(() => {
-    setEdgeCap(18);
-  }, [centerNodeId, depth]);
-
-  const displayedEdges = useMemo(() => edges.slice(0, edgeCap), [edges, edgeCap]);
-  const hiddenEdgesCount = truncatedCount + Math.max(0, edges.length - displayedEdges.length);
+  const displayedEdges = edges;
+  const hiddenEdgesCount = truncatedCount;
 
   const displayedNodes = useMemo(() => {
     const ids = new Set<string>([centerNodeId]);
@@ -117,26 +112,157 @@ export function GraphView({
   };
 
   const positionedNodes = useMemo(() => {
-    const cx = 430;
-    const cy = 250;
-    const others = displayedNodes.filter((n) => n.id !== centerNodeId);
-    const center = displayedNodes.find((n) => n.id === centerNodeId);
-    const map = new Map<string, GraphNodeItem & { x: number; y: number }>();
-    if (center) {
-      map.set(center.id, { ...center, x: cx, y: cy });
+    const width = 860;
+    const height = 500;
+    const cx = width / 2;
+    const cy = height / 2;
+    const map = new Map<string, GraphNodeItem & { x: number; y: number; r: number }>();
+    if (displayedNodes.length === 0) return map;
+
+    const hashSeed = (str: string): number => {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    };
+
+    const degree = new Map<string, number>();
+    for (const n of displayedNodes) degree.set(n.id, 0);
+    for (const e of displayedEdges) {
+      degree.set(e.source_node_id, (degree.get(e.source_node_id) || 0) + 1);
+      degree.set(e.target_node_id, (degree.get(e.target_node_id) || 0) + 1);
     }
-    const radius = compact ? 165 : 190;
-    others.forEach((n, idx) => {
-      const angle = (idx / Math.max(1, others.length)) * Math.PI * 2 - Math.PI / 2;
-      const ring = idx % 2 === 0 ? radius : radius * 0.72;
-      map.set(n.id, {
-        ...n,
-        x: cx + Math.cos(angle) * ring * 1.65,
-        y: cy + Math.sin(angle) * ring * 0.96,
-      });
+
+    const sorted = [...displayedNodes].sort((a, b) => {
+      if (a.id === centerNodeId) return -1;
+      if (b.id === centerNodeId) return 1;
+      return (degree.get(b.id) || 0) - (degree.get(a.id) || 0) || a.id.localeCompare(b.id);
     });
+
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const state = sorted.map((n, idx) => {
+      const isCenter = n.id === centerNodeId;
+      const seed = hashSeed(n.id);
+      const jitterAngle = ((seed % 360) / 360) * 0.45;
+      const radius = isCenter ? 0 : (compact ? 72 : 84) + Math.sqrt(idx) * (compact ? 44 : 52);
+      const angle = idx * goldenAngle + jitterAngle;
+      const deg = degree.get(n.id) || 0;
+      return {
+        node: n,
+        isCenter,
+        x: cx + Math.cos(angle) * radius * 1.25,
+        y: cy + Math.sin(angle) * radius * 0.85,
+        vx: 0,
+        vy: 0,
+        deg,
+        r: isCenter ? 15 : Math.min(13, Math.max(8, 7.5 + Math.sqrt(deg) * 1.2)),
+      };
+    });
+
+    const idxById = new Map<string, number>();
+    state.forEach((s, i) => idxById.set(s.node.id, i));
+
+    const iterations = 130;
+    for (let step = 0; step < iterations; step++) {
+      const alpha = 1 - step / iterations;
+      for (let i = 0; i < state.length; i++) {
+        for (let j = i + 1; j < state.length; j++) {
+          const a = state[i];
+          const b = state[j];
+          let dx = b.x - a.x;
+          let dy = b.y - a.y;
+          const distSq = dx * dx + dy * dy + 0.01;
+          const dist = Math.sqrt(distSq);
+          const minDist = compact ? 108 : 124;
+          if (dist < 320) {
+            const rep = ((minDist * minDist) / distSq) * 1.05 * alpha;
+            dx = (dx / dist) * rep;
+            dy = (dy / dist) * rep;
+            if (!a.isCenter) {
+              a.vx -= dx;
+              a.vy -= dy;
+            }
+            if (!b.isCenter) {
+              b.vx += dx;
+              b.vy += dy;
+            }
+          }
+        }
+      }
+
+      for (const e of displayedEdges) {
+        const si = idxById.get(e.source_node_id);
+        const ti = idxById.get(e.target_node_id);
+        if (si === undefined || ti === undefined || si === ti) continue;
+        const a = state[si];
+        const b = state[ti];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const targetDist = compact ? 118 : 142;
+        const force = ((dist - targetDist) / dist) * 0.06 * alpha;
+        if (!a.isCenter) {
+          a.vx += dx * force;
+          a.vy += dy * force;
+        }
+        if (!b.isCenter) {
+          b.vx -= dx * force;
+          b.vy -= dy * force;
+        }
+      }
+
+      for (const s of state) {
+        if (s.isCenter) {
+          s.x += (cx - s.x) * 0.25;
+          s.y += (cy - s.y) * 0.25;
+          continue;
+        }
+        const pull = (0.008 + Math.min(0.014, s.deg * 0.0014)) * alpha;
+        s.vx += (cx - s.x) * pull;
+        s.vy += (cy - s.y) * pull;
+        s.x += Math.max(-18, Math.min(18, s.vx));
+        s.y += Math.max(-18, Math.min(18, s.vy));
+        s.vx *= 0.65;
+        s.vy *= 0.65;
+        s.x = Math.max(76, Math.min(width - 76, s.x));
+        s.y = Math.max(52, Math.min(height - 60, s.y));
+      }
+    }
+
+    for (let pass = 0; pass < 12; pass++) {
+      for (let i = 0; i < state.length; i++) {
+        for (let j = i + 1; j < state.length; j++) {
+          const a = state[i];
+          const b = state[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const absX = Math.abs(dx);
+          const absY = Math.abs(dy);
+          if (absX < 88 && absY < 38) {
+            const pushY = (38 - absY) * 0.35;
+            const pushX = (88 - absX) * 0.16;
+            const sy = dy >= 0 ? 1 : -1;
+            const sx = dx >= 0 ? 1 : -1;
+            if (!a.isCenter) {
+              a.y = Math.max(52, a.y - sy * pushY);
+              a.x = Math.max(76, a.x - sx * pushX);
+            }
+            if (!b.isCenter) {
+              b.y = Math.min(height - 60, b.y + sy * pushY);
+              b.x = Math.min(width - 76, b.x + sx * pushX);
+            }
+          }
+        }
+      }
+    }
+
+    for (const s of state) {
+      map.set(s.node.id, { ...s.node, x: s.x, y: s.y, r: s.r });
+    }
     return map;
-  }, [displayedNodes, centerNodeId, compact]);
+  }, [displayedNodes, displayedEdges, centerNodeId, compact]);
 
   const orderedNodeIds = useMemo(() => Array.from(positionedNodes.keys()), [positionedNodes]);
 
@@ -286,12 +412,60 @@ export function GraphView({
             data-cursor-region="true"
             data-cursor="Expand neighbours"
             style={{
-              border: "1px solid var(--line)",
-              background: "var(--soil-1)",
-              borderRadius: "var(--radius-data)",
+              border: "1px solid rgba(255, 255, 255, 0.08)",
+              background:
+                "radial-gradient(circle at 50% 45%, rgba(167, 139, 250, 0.11) 0%, rgba(17, 24, 39, 0.08) 44%, #0B0B0D 78%)",
+              borderRadius: "10px",
               overflow: "hidden",
             }}
           >
+            <style jsx global>{`
+              @keyframes ca-gv-edge-pulse {
+                0% {
+                  stroke-dashoffset: 24;
+                  opacity: 0.25;
+                }
+                18% {
+                  opacity: 0.95;
+                }
+                78% {
+                  opacity: 0.95;
+                }
+                100% {
+                  stroke-dashoffset: -100;
+                  opacity: 0.25;
+                }
+              }
+              @keyframes ca-gv-arrow-illuminate {
+                0%, 56% {
+                  opacity: 0.28;
+                }
+                76% {
+                  opacity: 1;
+                }
+                92%, 100% {
+                  opacity: 0.28;
+                }
+              }
+              .ca-gv-pulse-beam {
+                animation: ca-gv-edge-pulse 3.2s linear infinite;
+              }
+              .ca-gv-pulse-arrow {
+                animation: ca-gv-arrow-illuminate 3.2s linear infinite;
+              }
+              @media (prefers-reduced-motion: reduce) {
+                .ca-gv-pulse-beam {
+                  animation: none !important;
+                  stroke-dasharray: none !important;
+                  stroke-dashoffset: 0 !important;
+                  opacity: 0.85 !important;
+                }
+                .ca-gv-pulse-arrow {
+                  animation: none !important;
+                  opacity: 0.9 !important;
+                }
+              }
+            `}</style>
             <svg
               role="img"
               tabIndex={0}
@@ -301,39 +475,20 @@ export function GraphView({
               style={{ width: "100%", height: "auto", display: "block" }}
             >
               <defs>
-                <marker
-                  id="arrow-direct"
-                  viewBox="0 0 10 10"
-                  refX="18"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#6FB8A4" />
-                </marker>
-                <marker
-                  id="arrow-heuristic"
-                  viewBox="0 0 10 10"
-                  refX="18"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1 L 10 5 L 0 9" fill="none" stroke="#B3AB9A" strokeWidth="1.5" />
-                </marker>
-                <marker
-                  id="mark-unresolved"
-                  viewBox="0 0 14 14"
-                  refX="18"
-                  refY="7"
-                  markerWidth="10"
-                  markerHeight="10"
-                  orient="auto"
-                >
-                  <circle cx="7" cy="7" r="5" fill="#12100E" stroke="#E5484D" strokeWidth="1.5" />
-                </marker>
+                <filter id="ca-gv-node-glow" x="-80%" y="-80%" width="260%" height="260%">
+                  <feGaussianBlur stdDeviation="4.5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <filter id="ca-gv-edge-glow" x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="2.4" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
               </defs>
 
               <motion.g
@@ -341,32 +496,58 @@ export function GraphView({
                 transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
                 style={{ transformOrigin: "0px 0px" }}
               >
-              {/* Edges */}
-              {displayedEdges.map((e) => {
+              {/* Directional Curved Edges with Travelling Light Pulse */}
+              {displayedEdges.map((e, idx) => {
                 const s = positionedNodes.get(e.source_node_id);
                 const t = positionedNodes.get(e.target_node_id);
                 if (!s || !t) return null;
                 const isSel = selectedEdge?.id === e.id;
                 const isHoveredEdge = hoveredEdgeIds ? hoveredEdgeIds.has(e.id) : false;
                 const isDimmedEdge = hoveredEdgeIds !== null && !isHoveredEdge;
-                const stroke =
-                  e.resolution_status === "direct_static"
-                    ? "#6FB8A4"
-                    : e.resolution_status === "heuristic"
-                    ? "#B3AB9A"
-                    : "#E5484D";
-                const dash =
+                const focusId = hoveredNodeId || selectedNode?.id || centerNodeId;
+                const isIncoming = Boolean(focusId && e.target_node_id === focusId);
+                const isOutgoing = Boolean(focusId && e.source_node_id === focusId);
+
+                const dx = t.x - s.x;
+                const dy = t.y - s.y;
+                const len = Math.sqrt(dx * dx + dy * dy) || 1;
+                const curveSign = idx % 2 === 0 ? 1 : -1;
+                const offset = Math.min(24, len * 0.13) * curveSign;
+                const cx = (s.x + t.x) / 2 - (dy / len) * offset;
+                const cy = (s.y + t.y) / 2 + (dx / len) * offset;
+                const pathD = `M ${s.x} ${s.y} Q ${cx} ${cy} ${t.x} ${t.y}`;
+
+                const tx = t.x - cx;
+                const ty = t.y - cy;
+                const tLen = Math.sqrt(tx * tx + ty * ty) || 1;
+                const ux = tx / tLen;
+                const uy = ty / tLen;
+                const tipDist = t.r + 6;
+                const ax = t.x - ux * tipDist;
+                const ay = t.y - uy * tipDist;
+                const angleDeg = (Math.atan2(uy, ux) * 180) / Math.PI;
+
+                const pulseColor =
+                  e.resolution_status === "heuristic"
+                    ? "#FBBF24"
+                    : isIncoming
+                    ? "#60A5FA"
+                    : isOutgoing
+                    ? "#C084FC"
+                    : "#A78BFA";
+                const baseStroke =
+                  e.resolution_status === "unresolved"
+                    ? "#E5484D"
+                    : isSel || isHoveredEdge
+                    ? pulseColor
+                    : "#2E2D3E";
+                const baseDash =
                   e.resolution_status === "direct_static"
                     ? undefined
                     : e.resolution_status === "heuristic"
-                    ? "6 4"
-                    : "1 4";
-                const markerEnd =
-                  e.resolution_status === "direct_static"
-                    ? "url(#arrow-direct)"
-                    : e.resolution_status === "heuristic"
-                    ? "url(#arrow-heuristic)"
-                    : "url(#mark-unresolved)";
+                    ? "5 4"
+                    : "2 4";
+                const delaySec = -((idx % 8) * 0.4);
 
                 return (
                   <g
@@ -377,66 +558,77 @@ export function GraphView({
                     }}
                     style={{
                       cursor: "pointer",
-                      opacity: isDimmedEdge ? 0.18 : 1,
+                      opacity: isDimmedEdge ? 0.16 : 1,
                       transition: "opacity 150ms ease-out",
                     }}
                   >
-                    <line
-                      x1={s.x}
-                      y1={s.y}
-                      x2={t.x}
-                      y2={t.y}
-                      stroke="transparent"
-                      strokeWidth={12}
-                    />
-                    <line
-                      x1={s.x}
-                      y1={s.y}
-                      x2={t.x}
-                      y2={t.y}
-                      stroke={isSel || isHoveredEdge ? "#EDE6D5" : stroke}
-                      strokeWidth={isSel || isHoveredEdge ? 2.2 : 1.5}
-                      strokeDasharray={dash}
+                    <path d={pathD} fill="none" stroke="transparent" strokeWidth={12} />
+                    <path
+                      d={pathD}
+                      fill="none"
+                      stroke={baseStroke}
+                      strokeWidth={isSel || isHoveredEdge ? 1.8 : 1.1}
+                      strokeDasharray={baseDash}
                       strokeLinecap={e.resolution_status === "unresolved" ? "round" : "butt"}
-                      markerEnd={markerEnd}
+                      opacity={isSel || isHoveredEdge ? 0.85 : 0.55}
                     />
-                    {isHoveredEdge ? (
-                      <motion.line
-                        key={`hover-draw-${hoveredNodeId}-${e.id}`}
-                        x1={s.x}
-                        y1={s.y}
-                        x2={t.x}
-                        y2={t.y}
-                        stroke="#EDE6D5"
-                        strokeWidth={2.2}
-                        initial={{ pathLength: 0, opacity: 0.9 }}
-                        animate={{ pathLength: 1, opacity: 1 }}
-                        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                    {/* Travelling light pulse strictly from source -> target */}
+                    <path
+                      d={pathD}
+                      pathLength={100}
+                      fill="none"
+                      stroke={pulseColor}
+                      strokeWidth={isSel || isHoveredEdge ? 2.4 : 1.8}
+                      strokeLinecap="round"
+                      strokeDasharray="24 76"
+                      filter="url(#ca-gv-edge-glow)"
+                      className="ca-gv-pulse-beam"
+                      style={{ animationDelay: `${delaySec}s` }}
+                    />
+                    {e.resolution_status === "unresolved" ? (
+                      <circle
+                        cx={ax}
+                        cy={ay}
+                        r={4}
+                        fill="#0B0B0D"
+                        stroke="#E5484D"
+                        strokeWidth={1.5}
                       />
-                    ) : null}
+                    ) : (
+                      <polygon
+                        points="0,-3.5 7,0 0,3.5"
+                        fill={pulseColor}
+                        transform={`translate(${ax}, ${ay}) rotate(${angleDeg})`}
+                        className="ca-gv-pulse-arrow"
+                        style={{ animationDelay: `${delaySec}s` }}
+                      />
+                    )}
                   </g>
                 );
               })}
 
-              {/* Nodes (§16 shapes) */}
+              {/* Nodes (§16 shapes in Obsidian + GitDiagram aesthetic) */}
               <AnimatePresence>
               {Array.from(positionedNodes.values()).map((n) => {
                 const isCenter = n.id === centerNodeId;
                 const isSel = selectedNode?.id === n.id;
+                const isHovered = hoveredNodeId === n.id;
                 const isDimmedNode = hoveredNeighbors !== null && !hoveredNeighbors.has(n.id);
                 const fill =
                   n.node_type === "unresolved"
-                    ? "#1A1714"
+                    ? "#181216"
                     : isCenter
-                    ? "#1A1714"
-                    : "#0B0A09";
+                    ? "#1D182B"
+                    : "#13121A";
                 const stroke = isCenter
-                  ? "#EDE6D5"
+                  ? "#A78BFA"
                   : isSel
-                  ? "#D49A3A"
+                  ? "#C084FC"
                   : n.node_type === "unresolved"
                   ? "#E5484D"
-                  : "#6FB8A4";
+                  : isHovered
+                  ? "#60A5FA"
+                  : "#7C6FA6";
                 const shortLabel =
                   n.label.includes("/") ? n.label.split("/").slice(-2).join("/") : n.label;
 
@@ -445,8 +637,8 @@ export function GraphView({
                     key={n.id}
                     initial={{ opacity: 0, scale: 0.55 }}
                     animate={{
-                      opacity: isDimmedNode ? 0.3 : 1,
-                      scale: hoveredNodeId === n.id ? 1.06 : 1,
+                      opacity: isDimmedNode ? 0.28 : 1,
+                      scale: isHovered ? 1.07 : 1,
                     }}
                     exit={{ opacity: 0, scale: 0.65 }}
                     transition={{
@@ -473,6 +665,13 @@ export function GraphView({
                       transition: "transform 360ms cubic-bezier(0.16, 1, 0.3, 1)",
                     }}
                   >
+                    {isCenter || isSel || isHovered ? (
+                      <circle
+                        r={n.r + 7}
+                        fill={isCenter ? "rgba(167, 139, 250, 0.22)" : "rgba(96, 165, 250, 0.18)"}
+                        filter="url(#ca-gv-node-glow)"
+                      />
+                    ) : null}
                     {n.node_type === "class" ? (
                       <>
                         <rect
@@ -480,7 +679,7 @@ export function GraphView({
                           y={-12}
                           width={32}
                           height={24}
-                          rx={2}
+                          rx={4}
                           fill={fill}
                           stroke={stroke}
                           strokeWidth={isCenter ? 2 : 1.5}
@@ -526,7 +725,7 @@ export function GraphView({
                         y={isCenter ? -13 : -10}
                         width={isCenter ? 36 : 28}
                         height={isCenter ? 26 : 20}
-                        rx={2}
+                        rx={4}
                         fill={fill}
                         stroke={stroke}
                         strokeWidth={isCenter ? 2 : 1.5}
@@ -536,7 +735,7 @@ export function GraphView({
                     <text
                       y={26}
                       textAnchor="middle"
-                      fill={isCenter ? "#EDE6D5" : "#B3AB9A"}
+                      fill={isCenter ? "#F5F3FF" : "#C9C8D4"}
                       fontSize="10.5"
                       fontFamily="var(--font-mono)"
                     >
@@ -552,28 +751,18 @@ export function GraphView({
               <div
                 style={{
                   padding: "10px 14px",
-                  borderTop: "1px solid var(--line)",
+                  borderTop: "1px solid rgba(255, 255, 255, 0.07)",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
                   flexWrap: "wrap",
                   gap: "10px",
                   fontSize: "0.8125rem",
-                  color: "var(--dust)",
+                  color: "#9A99AA",
                 }}
               >
-                <span>{hiddenEdgesCount} more not shown</span>
+                <span>{hiddenEdgesCount} more truncated by server depth limit</span>
                 <div style={{ display: "flex", gap: "8px" }}>
-                  {edges.length > displayedEdges.length ? (
-                    <button
-                      type="button"
-                      onClick={() => setEdgeCap((c) => c + 18)}
-                      className="ca-btn ca-btn-secondary"
-                      style={{ minHeight: "34px", padding: "4px 10px" }}
-                    >
-                      Show more
-                    </button>
-                  ) : null}
                   {onChangeDepth && depth < 3 ? (
                     <button
                       type="button"

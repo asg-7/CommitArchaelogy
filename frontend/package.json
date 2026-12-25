@@ -18,7 +18,8 @@
     "motion": "^12.0.0",
     "next": "^15.3.9",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "thinking-orbs": "^0.3.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.50.0",
