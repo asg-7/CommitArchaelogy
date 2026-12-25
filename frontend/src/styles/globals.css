@@ -343,30 +343,34 @@ html.js .ca-reveal-item[data-revealed="false"] {
   }
 }
 
-/* M-05 Descent View Transition */
+/* M-05 Flowing Descent View Transition */
 ::view-transition-old(root) {
-  animation: ca-descent-out var(--dur-page) var(--ease-in-out) both;
+  animation: ca-descent-out 240ms var(--ease-in-out) both;
 }
 
 ::view-transition-new(root) {
-  animation: ca-descent-in var(--dur-page) var(--ease-in-out) both;
+  animation: ca-descent-in 320ms var(--ease-out) both;
 }
 
 @keyframes ca-descent-out {
   from {
     opacity: 1;
+    transform: translateY(0);
   }
   to {
     opacity: 0;
+    transform: translateY(-6px);
   }
 }
 
 @keyframes ca-descent-in {
   from {
-    clip-path: inset(100% 0 0 0);
+    opacity: 0;
+    transform: translateY(8px);
   }
   to {
-    clip-path: inset(0 0 0 0);
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
