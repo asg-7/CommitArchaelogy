@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
+import { navigateWithTransition } from "@/lib/viewTransition";
 
 interface SearchResponse {
   commit_sha: string;
@@ -107,7 +108,7 @@ export function CommandPalette({ open, onClose, owner, repo, commitSha }: Comman
 
   const navigateItem = (href: string) => {
     onClose();
-    router.push(href);
+    navigateWithTransition(router, href);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {

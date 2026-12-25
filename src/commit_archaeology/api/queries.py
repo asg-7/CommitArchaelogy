@@ -782,3 +782,108 @@ def compute_signals(db_url: str, snapshot_id: uuid.UUID, commit_sha: str) -> dic
                 },
             },
         }
+
+
+def query_pull_requests(
+    db_url: str,
+    repo_id: uuid.UUID,
+    *,
+    state: str | None = None,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """Return ingested pull requests for a repository ordered by creation time descending."""
+    with connect_db(db_url) as conn:
+        if state in ("open", "closed"):
+            rows = conn.execute(
+                """
+                SELECT id, repo_id, number, title, body, state, merged, merged_at, closed_at,
+                       closed_reason, author_login, author_association, created_at
+                FROM pull_request
+                WHERE repo_id = %s AND state = %s
+                ORDER BY created_at DESC
+                LIMIT %s
+                """,
+                (repo_id, state, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, repo_id, number, title, body, state, merged, merged_at, closed_at,
+                       closed_reason, author_login, author_association, created_at
+                FROM pull_request
+                WHERE repo_id = %s
+                ORDER BY created_at DESC
+                LIMIT %s
+                """,
+                (repo_id, limit),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def query_issues(
+    db_url: str,
+    repo_id: uuid.UUID,
+    *,
+    state: str | None = None,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """Return ingested issues for a repository ordered by creation time descending."""
+    with connect_db(db_url) as conn:
+        if state:
+            rows = conn.execute(
+                """
+                SELECT id, repo_id, number, title, body, state, author_login, created_at, closed_at
+                FROM issue
+                WHERE repo_id = %s AND state = %s
+                ORDER BY created_at DESC
+                LIMIT %s
+                """,
+                (repo_id, state, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, repo_id, number, title, body, state, author_login, created_at, closed_at
+                FROM issue
+                WHERE repo_id = %s
+                ORDER BY created_at DESC
+                LIMIT %s
+                """,
+                (repo_id, limit),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def query_releases(
+    db_url: str,
+    repo_id: uuid.UUID,
+    *,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """Return ingested releases for a repository ordered by published_at descending."""
+    with connect_db(db_url) as conn:
+        rows = conn.execute(
+            """
+            SELECT id, repo_id, tag, published_at
+            FROM release
+            WHERE repo_id = %s
+            ORDER BY published_at DESC NULLS LAST, id DESC
+            LIMIT %s
+            """,
+            (repo_id, limit),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def query_ingest_state(db_url: str, repo_id: uuid.UUID) -> dict[str, Any] | None:
+    """Return the ingest_state cursor row for a repository, or None."""
+    with connect_db(db_url) as conn:
+        row = conn.execute(
+            """
+            SELECT repo_id, pr_cursor, issue_cursor, release_cursor, updated_at
+            FROM ingest_state
+            WHERE repo_id = %s
+            """,
+            (repo_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None

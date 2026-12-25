@@ -4,9 +4,7 @@ import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
 
-import { MagneticButton } from "@/components/motion/MagneticButton";
-
-export function MarketingNav({ onIndexClick }: { onIndexClick?: () => void }) {
+export function MarketingNav() {
   const mobileDialogRef = useRef<HTMLDialogElement | null>(null);
 
   const openMenu = () => mobileDialogRef.current?.showModal();
@@ -70,19 +68,9 @@ export function MarketingNav({ onIndexClick }: { onIndexClick?: () => void }) {
           >
             GitHub
           </a>
-          {onIndexClick ? (
-            <MagneticButton
-              type="button"
-              onClick={onIndexClick}
-              cursorLabel="Paste a repo"
-            >
-              Index a repo
-            </MagneticButton>
-          ) : (
-            <Link href="/#try-repo" className="ca-btn ca-btn-primary">
-              Index a repo
-            </Link>
-          )}
+          <Link href="/" className="ca-btn ca-btn-primary">
+            Index a repo
+          </Link>
         </nav>
 
         {/* Mobile menu button */}
@@ -138,7 +126,7 @@ export function MarketingNav({ onIndexClick }: { onIndexClick?: () => void }) {
           >
             GitHub
           </a>
-          <Link href="/#try-repo" onClick={closeMenu} className="ca-btn ca-btn-primary">
+          <Link href="/" onClick={closeMenu} className="ca-btn ca-btn-primary">
             Index a repo
           </Link>
         </div>

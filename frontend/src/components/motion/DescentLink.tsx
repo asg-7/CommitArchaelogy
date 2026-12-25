@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 
+import { navigateWithTransition } from "@/lib/viewTransition";
+
 interface DescentLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   href: string;
   children: ReactNode;
@@ -21,16 +23,8 @@ export function DescentLink({ href, children, cursorLabel, onClick, ...rest }: D
     if (onClick) onClick(e);
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 
-    const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => { finished: Promise<void> };
-    };
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!reduced && typeof doc.startViewTransition === "function") {
-      e.preventDefault();
-      doc.startViewTransition(() => {
-        router.push(href);
-      });
-    }
+    e.preventDefault();
+    navigateWithTransition(router, href);
   };
 
   return (

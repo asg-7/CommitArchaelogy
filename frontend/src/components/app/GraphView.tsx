@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
@@ -56,6 +57,12 @@ export function GraphView({
   const [selectedNode, setSelectedNode] = useState<GraphNodeItem | null>(
     nodes.find((n) => n.id === centerNodeId) || nodes[0] || null
   );
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [camera, setCamera] = useState<{ x: number; y: number; scale: number }>({
+    x: 0,
+    y: 0,
+    scale: 1,
+  });
   const [focusIdx, setFocusIdx] = useState(0);
 
   useEffect(() => {
@@ -83,7 +90,31 @@ export function GraphView({
   useEffect(() => {
     setSelectedEdge(edges[0] || null);
     setSelectedNode(nodes.find((n) => n.id === centerNodeId) || nodes[0] || null);
+    setCamera({ x: 0, y: 0, scale: 1 });
   }, [edges, nodes, centerNodeId]);
+
+  const { hoveredNeighbors, hoveredEdgeIds } = useMemo(() => {
+    if (!hoveredNodeId) {
+      return { hoveredNeighbors: null as Set<string> | null, hoveredEdgeIds: null as Set<string> | null };
+    }
+    const nSet = new Set<string>([hoveredNodeId]);
+    const eSet = new Set<string>();
+    for (const e of displayedEdges) {
+      if (e.source_node_id === hoveredNodeId || e.target_node_id === hoveredNodeId) {
+        eSet.add(e.id);
+        nSet.add(e.source_node_id);
+        nSet.add(e.target_node_id);
+      }
+    }
+    return { hoveredNeighbors: nSet, hoveredEdgeIds: eSet };
+  }, [hoveredNodeId, displayedEdges]);
+
+  const focusNodeCamera = (nodeX: number, nodeY: number) => {
+    const targetScale = 1.16;
+    const tx = 430 - nodeX * targetScale;
+    const ty = 250 - nodeY * targetScale;
+    setCamera({ x: tx, y: ty, scale: targetScale });
+  };
 
   const positionedNodes = useMemo(() => {
     const cx = 430;
@@ -207,7 +238,17 @@ export function GraphView({
           ) : null}
         </div>
 
-        <div style={{ display: "inline-flex", gap: "6px" }} role="group" aria-label="Graph view mode">
+        <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }} role="group" aria-label="Graph view mode">
+          {camera.scale !== 1 ? (
+            <button
+              type="button"
+              onClick={() => setCamera({ x: 0, y: 0, scale: 1 })}
+              className="ca-btn ca-btn-secondary"
+              style={{ minHeight: "38px", padding: "6px 10px", fontSize: "0.8125rem" }}
+            >
+              Reset zoom
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setViewMode("graph")}
@@ -295,12 +336,19 @@ export function GraphView({
                 </marker>
               </defs>
 
+              <motion.g
+                animate={{ x: camera.x, y: camera.y, scale: camera.scale }}
+                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                style={{ transformOrigin: "0px 0px" }}
+              >
               {/* Edges */}
               {displayedEdges.map((e) => {
                 const s = positionedNodes.get(e.source_node_id);
                 const t = positionedNodes.get(e.target_node_id);
                 if (!s || !t) return null;
                 const isSel = selectedEdge?.id === e.id;
+                const isHoveredEdge = hoveredEdgeIds ? hoveredEdgeIds.has(e.id) : false;
+                const isDimmedEdge = hoveredEdgeIds !== null && !isHoveredEdge;
                 const stroke =
                   e.resolution_status === "direct_static"
                     ? "#6FB8A4"
@@ -327,7 +375,11 @@ export function GraphView({
                       ev.stopPropagation();
                       setSelectedEdge(e);
                     }}
-                    style={{ cursor: "pointer" }}
+                    style={{
+                      cursor: "pointer",
+                      opacity: isDimmedEdge ? 0.18 : 1,
+                      transition: "opacity 150ms ease-out",
+                    }}
                   >
                     <line
                       x1={s.x}
@@ -342,20 +394,36 @@ export function GraphView({
                       y1={s.y}
                       x2={t.x}
                       y2={t.y}
-                      stroke={isSel ? "#EDE6D5" : stroke}
-                      strokeWidth={isSel ? 2.2 : 1.5}
+                      stroke={isSel || isHoveredEdge ? "#EDE6D5" : stroke}
+                      strokeWidth={isSel || isHoveredEdge ? 2.2 : 1.5}
                       strokeDasharray={dash}
                       strokeLinecap={e.resolution_status === "unresolved" ? "round" : "butt"}
                       markerEnd={markerEnd}
                     />
+                    {isHoveredEdge ? (
+                      <motion.line
+                        key={`hover-draw-${hoveredNodeId}-${e.id}`}
+                        x1={s.x}
+                        y1={s.y}
+                        x2={t.x}
+                        y2={t.y}
+                        stroke="#EDE6D5"
+                        strokeWidth={2.2}
+                        initial={{ pathLength: 0, opacity: 0.9 }}
+                        animate={{ pathLength: 1, opacity: 1 }}
+                        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                      />
+                    ) : null}
                   </g>
                 );
               })}
 
               {/* Nodes (§16 shapes) */}
+              <AnimatePresence>
               {Array.from(positionedNodes.values()).map((n) => {
                 const isCenter = n.id === centerNodeId;
                 const isSel = selectedNode?.id === n.id;
+                const isDimmedNode = hoveredNeighbors !== null && !hoveredNeighbors.has(n.id);
                 const fill =
                   n.node_type === "unresolved"
                     ? "#1A1714"
@@ -373,11 +441,24 @@ export function GraphView({
                   n.label.includes("/") ? n.label.split("/").slice(-2).join("/") : n.label;
 
                 return (
-                  <g
+                  <motion.g
                     key={n.id}
+                    initial={{ opacity: 0, scale: 0.55 }}
+                    animate={{
+                      opacity: isDimmedNode ? 0.3 : 1,
+                      scale: hoveredNodeId === n.id ? 1.06 : 1,
+                    }}
+                    exit={{ opacity: 0, scale: 0.65 }}
+                    transition={{
+                      opacity: { duration: 0.15, ease: "easeOut" },
+                      scale: { duration: 0.2, ease: [0.16, 1, 0.3, 1] },
+                    }}
                     transform={`translate(${n.x}, ${n.y})`}
+                    onMouseEnter={() => setHoveredNodeId(n.id)}
+                    onMouseLeave={() => setHoveredNodeId((cur) => (cur === n.id ? null : cur))}
                     onClick={() => {
                       setSelectedNode(n);
+                      focusNodeCamera(n.x, n.y);
                       const firstEdge = edges.find(
                         (ed) => ed.source_node_id === n.id || ed.target_node_id === n.id
                       );
@@ -388,6 +469,7 @@ export function GraphView({
                     }}
                     style={{
                       cursor: "pointer",
+                      transformOrigin: "0px 0px",
                       transition: "transform 360ms cubic-bezier(0.16, 1, 0.3, 1)",
                     }}
                   >
@@ -460,9 +542,11 @@ export function GraphView({
                     >
                       {shortLabel}
                     </text>
-                  </g>
+                  </motion.g>
                 );
               })}
+              </AnimatePresence>
+              </motion.g>
             </svg>
             {hiddenEdgesCount > 0 ? (
               <div
@@ -566,7 +650,11 @@ export function GraphView({
         )}
 
         {/* Provenance Inspector */}
-        <aside
+        <motion.aside
+          key={selectedNode?.id || selectedEdge?.id || "inspector-idle"}
+          initial={{ opacity: 0, x: 18 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           style={{
             border: "1px solid var(--line)",
             background: "var(--soil-1)",
@@ -620,7 +708,7 @@ export function GraphView({
               Select a node or edge to inspect its source location and evidence class.
             </p>
           )}
-        </aside>
+        </motion.aside>
       </div>
     </div>
   );

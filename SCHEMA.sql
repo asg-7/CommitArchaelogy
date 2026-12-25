@@ -345,3 +345,107 @@ CREATE TABLE IF NOT EXISTS removal_requests (
     status              TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'rejected')),
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- =====================================================================
+-- Commit Archaeology v3.0 — Verdicts schema additions (VERDICTS.md §4.3)
+-- =====================================================================
+
+CREATE TABLE IF NOT EXISTS pull_request (
+  id BIGSERIAL PRIMARY KEY,
+  repo_id UUID NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+  number INT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT,
+  state TEXT NOT NULL CHECK (state IN ('open','closed')),
+  merged BOOLEAN NOT NULL DEFAULT false,
+  merged_at TIMESTAMPTZ,
+  closed_at TIMESTAMPTZ,
+  closed_reason TEXT,
+  author_login TEXT NOT NULL,
+  author_association TEXT,
+  created_at TIMESTAMPTZ NOT NULL,
+  UNIQUE (repo_id, number)
+);
+
+CREATE TABLE IF NOT EXISTS pr_file (
+  pr_id BIGINT NOT NULL REFERENCES pull_request(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  additions INT,
+  deletions INT,
+  PRIMARY KEY (pr_id, path)
+);
+
+CREATE TABLE IF NOT EXISTS pr_commit (
+  pr_id BIGINT NOT NULL REFERENCES pull_request(id) ON DELETE CASCADE,
+  commit_sha TEXT NOT NULL,
+  PRIMARY KEY (pr_id, commit_sha)
+);
+
+CREATE TABLE IF NOT EXISTS issue (
+  id BIGSERIAL PRIMARY KEY,
+  repo_id UUID NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+  number INT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT,
+  state TEXT NOT NULL,
+  author_login TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  closed_at TIMESTAMPTZ,
+  UNIQUE (repo_id, number)
+);
+
+CREATE TABLE IF NOT EXISTS comment (
+  id BIGSERIAL PRIMARY KEY,
+  repo_id UUID NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+  parent_type TEXT NOT NULL CHECK (parent_type IN ('issue','pull_request')),
+  parent_number INT NOT NULL,
+  author_login TEXT NOT NULL,
+  author_association TEXT,
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS release (
+  id BIGSERIAL PRIMARY KEY,
+  repo_id UUID NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+  tag TEXT NOT NULL,
+  published_at TIMESTAMPTZ,
+  UNIQUE (repo_id, tag)
+);
+
+CREATE TABLE IF NOT EXISTS commit_revert (
+  revert_sha TEXT NOT NULL,
+  reverted_sha TEXT NOT NULL,
+  repo_id UUID NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+  detected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (revert_sha, reverted_sha)
+);
+
+CREATE TABLE IF NOT EXISTS manifest_dep (
+  id BIGSERIAL PRIMARY KEY,
+  commit_sha TEXT NOT NULL,
+  manifest_path TEXT NOT NULL,
+  ecosystem TEXT NOT NULL,
+  dep_name TEXT NOT NULL,
+  dep_version TEXT NOT NULL,
+  UNIQUE (commit_sha, manifest_path, dep_name)
+);
+
+CREATE TABLE IF NOT EXISTS ingest_state (
+  repo_id UUID PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
+  pr_cursor TEXT,
+  issue_cursor TEXT,
+  release_cursor TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS verdict_cache (
+  id BIGSERIAL PRIMARY KEY,
+  repo_id UUID NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+  snapshot_sha TEXT NOT NULL,
+  feature TEXT NOT NULL,
+  input_hash TEXT NOT NULL,
+  verdict_json JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (repo_id, snapshot_sha, feature, input_hash)
+);

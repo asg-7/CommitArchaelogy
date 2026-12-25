@@ -17,6 +17,7 @@ from commit_archaeology.db import connect_db, ensure_schema
 from commit_archaeology.git_ingest import clone_repository
 from commit_archaeology.graph_builder import det_uuid
 from commit_archaeology.indexer import IndexReport, index_local_repository
+from commit_archaeology.ingest import ingest_github_metadata
 
 CloneFn = Callable[[str, Path, Path, int], None]
 
@@ -196,6 +197,17 @@ def run_index_job(
             _update_stage(db_url, job_id, snapshot_id, "fetching", {}, {})
             clone_fn(clone_url, dest_dir, empty_dir, STAGE_TIMEOUT_SEC)
             clone_ms = int((time.perf_counter() - t_clone0) * 1000)
+
+            # Best-effort GitHub PR/issue/release ingestion for github.com repos
+            if canonical_name.startswith("github.com/"):
+                parts = canonical_name.split("/")
+                if len(parts) == 3:
+                    _, gh_owner, gh_repo = parts
+                    try:
+                        with connect_db(db_url) as gh_conn:
+                            ingest_github_metadata(gh_conn, str(repository_id), gh_owner, gh_repo)
+                    except Exception:
+                        pass
 
             def on_stage(
                 stage: str,

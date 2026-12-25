@@ -28,14 +28,9 @@ export function MarketingLanding() {
     (c) => c.sha === m3SelectedSha
   );
 
-  const scrollToTry = () => {
-    const el = document.getElementById("try-repo");
-    el?.scrollIntoView({ behavior: "smooth" });
-  };
-
   return (
     <div style={{ minHeight: "100vh", background: "var(--soil-0)", color: "var(--bone)" }}>
-      <MarketingNav onIndexClick={scrollToTry} />
+      <MarketingNav />
 
       {/* M1: Opening — Headline, sentence, and action visible at 1280x800 */}
       <section

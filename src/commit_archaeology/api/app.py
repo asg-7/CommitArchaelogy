@@ -877,6 +877,203 @@ def create_app(
         _repo, snap = resolve_repository_and_snapshot(cfg.database_url, repo_id, sha=sha, require_ready=True)
         return compute_signals(cfg.database_url, snap["id"], snap["commit_sha"])
 
+    def _resolve_repo_for_verdict(
+        repo_url: str | None, repo_id: str | None, sha: str | None
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        target_key = repo_id
+        if not target_key and repo_url:
+            try:
+                canon = validate_and_canonicalize_github_url(repo_url)
+                target_key = canon.canonical_name
+            except UrlValidationError as exc:
+                raise ApiError(
+                    400,
+                    "VERDICT_TARGET_INVALID",
+                    str(exc),
+                    "Provide a valid public GitHub repository URL.",
+                ) from exc
+        if not target_key:
+            raise ApiError(
+                400,
+                "VERDICT_TARGET_INVALID",
+                "Either repo_url or repo_id is required.",
+                "Provide a GitHub repository URL or repository ID.",
+            )
+        try:
+            return resolve_repository_and_snapshot(cfg.database_url, target_key, sha=sha, require_ready=False)
+        except ApiError as exc:
+            if exc.status_code == 404:
+                raise ApiError(
+                    409,
+                    "VERDICT_REPO_NOT_INGESTED",
+                    f"Repository {target_key} has not been indexed yet.",
+                    "Submit the repository via POST /api/repositories first.",
+                ) from exc
+            raise
+
+    @app.post("/v1/verdicts/repo-liveness")
+    @app.post("/api/verdicts/repo-liveness")
+    def repo_liveness_verdict(payload: dict[str, Any]) -> dict[str, Any]:
+        from dataclasses import asdict
+
+        from commit_archaeology.api.queries import (
+            query_issues,
+            query_pull_requests,
+            query_releases,
+        )
+        from commit_archaeology.verdicts.liveness import LivenessEngine
+
+        engine = LivenessEngine()
+        # Direct payload mode (used by unit tests and offline evaluation)
+        if any(k in payload for k in ("commits", "pull_requests", "issues", "releases")):
+            verdict = engine.compute(
+                payload,
+                request={
+                    "repo_url": str(payload.get("repo_url", "")),
+                    "snapshot_sha": str(payload.get("snapshot_sha", "")),
+                },
+            )
+            return asdict(verdict)
+
+        repo, snap = _resolve_repo_for_verdict(
+            payload.get("repo_url"), payload.get("repo_id"), payload.get("sha")
+        )
+        with connect_db(cfg.database_url) as conn:
+            commit_rows = conn.execute(
+                """
+                SELECT sha, author_name, author_email, authored_at, message
+                FROM commits
+                WHERE snapshot_id = %s
+                ORDER BY authored_at DESC
+                """,
+                (snap["id"],),
+            ).fetchall()
+            prs = query_pull_requests(conn, repo["id"], limit=500)
+            issues = query_issues(conn, repo["id"], limit=500)
+            releases = query_releases(conn, repo["id"], limit=100)
+            comments = conn.execute(
+                """
+                SELECT parent_type, parent_number, author_login, author_association, body, created_at
+                FROM comment
+                WHERE repo_id = %s
+                """,
+                (repo["id"],),
+            ).fetchall()
+
+        repo_index = {
+            "commits": [
+                {
+                    "sha": r["sha"],
+                    "author_name": r["author_name"],
+                    "author_email": r["author_email"],
+                    "committed_at": r["authored_at"].isoformat() if hasattr(r["authored_at"], "isoformat") else str(r["authored_at"]),
+                    "message": r["message"],
+                }
+                for r in commit_rows
+            ],
+            "pull_requests": prs,
+            "issues": issues,
+            "releases": releases,
+            "comments": comments,
+            "archived": bool(payload.get("archived", False)),
+        }
+        verdict = engine.compute(
+            repo_index,
+            request={
+                "repo_url": repo.get("url", ""),
+                "snapshot_sha": snap["commit_sha"],
+            },
+        )
+        return asdict(verdict)
+
+    @app.post("/v1/verdicts/rejected-idea")
+    @app.post("/api/verdicts/rejected-idea")
+    def rejected_idea_verdict(payload: dict[str, Any]) -> dict[str, Any]:
+        from dataclasses import asdict
+
+        from commit_archaeology.verdicts.rejected_idea import RejectedIdeaEngine, RejectedIdeaRequest
+
+        target = payload.get("target")
+        if isinstance(target, dict):
+            kind = str(target.get("kind", "idea"))
+            value = str(target.get("value", "")).strip()
+            if not value or len(value) > 500:
+                raise ApiError(
+                    400,
+                    "VERDICT_TARGET_INVALID",
+                    "target.value must be non-empty and at most 500 characters.",
+                    "Provide a valid file path, symbol, or idea description.",
+                )
+            paths = [value.lstrip("./")] if kind == "file" else []
+            idea = value
+        else:
+            idea = str(payload.get("idea", "")).strip()
+            if not idea or len(idea) > 500:
+                raise ApiError(
+                    400,
+                    "VERDICT_TARGET_INVALID",
+                    "idea must be non-empty and at most 500 characters.",
+                    "Provide a valid file path, symbol, or idea description.",
+                )
+            paths = [str(p) for p in payload.get("paths", [])]
+
+        repo, snap = _resolve_repo_for_verdict(
+            payload.get("repo_url"), payload.get("repo_id"), payload.get("sha")
+        )
+        engine = RejectedIdeaEngine()
+        with connect_db(cfg.database_url) as conn:
+            verdict = engine.compute_from_db(
+                conn,
+                repo["id"],
+                RejectedIdeaRequest(
+                    idea=idea,
+                    paths=paths,
+                    repo_id=str(repo["id"]),
+                    snapshot_sha=snap["commit_sha"],
+                ),
+                snapshot_sha=snap["commit_sha"],
+                repo_url=repo.get("url", ""),
+            )
+        return asdict(verdict)
+
+    @app.post("/v1/verdicts/dependency-upgrade")
+    @app.post("/api/verdicts/dependency-upgrade")
+    def dependency_upgrade_verdict(payload: dict[str, Any]) -> dict[str, Any]:
+        from dataclasses import asdict
+        from datetime import datetime, timezone
+
+        from commit_archaeology.verdicts.dependency_upgrade.engine import DependencyUpgradeEngine
+
+        packages: list[str] = []
+        if payload.get("dependency"):
+            packages = [str(payload["dependency"]).strip()]
+        elif isinstance(payload.get("packages"), list):
+            packages = [str(p).strip() for p in payload["packages"] if str(p).strip()]
+
+        if not packages:
+            raise ApiError(
+                400,
+                "VERDICT_TARGET_INVALID",
+                "dependency (or packages) is required.",
+                "Provide the dependency name to check.",
+            )
+
+        repo, snap = _resolve_repo_for_verdict(
+            payload.get("repo_url"), payload.get("repo_id"), payload.get("sha")
+        )
+        with connect_db(cfg.database_url) as conn:
+            engine = DependencyUpgradeEngine(conn)
+            verdict = engine.compute(str(repo["id"]), packages)
+
+        out = asdict(verdict)
+        out["snapshot_sha"] = snap["commit_sha"]
+        out["computed_at"] = datetime.now(timezone.utc).isoformat()
+        if payload.get("target_version"):
+            out.setdefault("caveats", []).append(
+                f"Target version {payload['target_version']} noted; historical bumps are the only signal."
+            )
+        return out
+
     @app.post("/api/repositories/{repo_id}/questions")
     def ask_question(
         repo_id: str,

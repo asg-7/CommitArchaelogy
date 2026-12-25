@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { CommandPalette } from "@/components/app/CommandPalette";
+import { navigateWithTransition } from "@/lib/viewTransition";
 
 interface RepoShellProps {
   owner: string;
@@ -50,11 +51,11 @@ export function RepoShell({ owner, repo, commitSha, status, children }: RepoShel
     if (e.key === "ArrowRight") {
       e.preventDefault();
       const next = TABS[(idx + 1) % TABS.length];
-      router.push(`${base}${next.suffix}`);
+      navigateWithTransition(router, `${base}${next.suffix}`);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       const prev = TABS[(idx - 1 + TABS.length) % TABS.length];
-      router.push(`${base}${prev.suffix}`);
+      navigateWithTransition(router, `${base}${prev.suffix}`);
     }
   };
 
@@ -135,17 +136,11 @@ export function RepoShell({ owner, repo, commitSha, status, children }: RepoShel
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="Open search command palette"
+              className="ca-btn ca-btn-secondary"
               style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "8px",
                 minHeight: "38px",
                 padding: "6px 12px",
-                background: "var(--soil-1)",
-                border: "1px solid var(--line-strong)",
-                borderRadius: "var(--radius-control)",
                 color: "var(--dust)",
-                cursor: "pointer",
                 fontSize: "0.8125rem",
               }}
             >
@@ -180,6 +175,11 @@ export function RepoShell({ owner, repo, commitSha, status, children }: RepoShel
                   role="tab"
                   aria-selected={selected}
                   href={`${base}${t.suffix}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    e.preventDefault();
+                    navigateWithTransition(router, `${base}${t.suffix}`);
+                  }}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                   style={{
                     position: "relative",

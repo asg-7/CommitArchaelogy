@@ -7,7 +7,10 @@ import "@fontsource/commit-mono/400.css";
 import "@fontsource/commit-mono/500.css";
 import "@/styles/globals.css";
 
+import { MotionConfig } from "motion/react";
+
 import { ContextCursor } from "@/components/motion/ContextCursor";
+import { ToastProvider } from "@/components/ui/Toast";
 
 export const metadata: Metadata = {
   title: "Commit Archaeology — Structure, History, Cited Answers",
@@ -33,8 +36,12 @@ export default function RootLayout({
         />
       </head>
       <body>
-        <ContextCursor />
-        {children}
+        <MotionConfig reducedMotion="user">
+          <ToastProvider>
+            <ContextCursor />
+            {children}
+          </ToastProvider>
+        </MotionConfig>
       </body>
     </html>
   );

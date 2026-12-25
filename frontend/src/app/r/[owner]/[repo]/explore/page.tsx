@@ -1,5 +1,7 @@
 "use client";
 
+import { ChevronRight, Folder, FolderOpen } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, use, useEffect, useMemo, useRef, useState } from "react";
@@ -79,6 +81,44 @@ function ExploreInner({ owner, repo }: { owner: string; repo: string }) {
     return tree.filter((f) => f.path.toLowerCase().includes(q));
   }, [tree, filterText]);
 
+  const groupedFolders = useMemo(() => {
+    const map = new Map<string, TreeFileItem[]>();
+    for (const f of filteredTree) {
+      const idx = f.path.indexOf("/");
+      const folder = idx === -1 ? "." : f.path.slice(0, idx);
+      const list = map.get(folder) || [];
+      list.push(f);
+      map.set(folder, list);
+    }
+    return Array.from(map.entries()).sort((a, b) => {
+      if (a[0] === ".") return 1;
+      if (b[0] === ".") return -1;
+      return a[0].localeCompare(b[0]);
+    });
+  }, [filteredTree]);
+
+  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (groupedFolders.length === 0) return;
+    const activeFolder = selectedPath.includes("/") ? selectedPath.slice(0, selectedPath.indexOf("/")) : ".";
+    setExpandedFolders((prev) => {
+      if (Object.keys(prev).length > 0 && prev[activeFolder]) return prev;
+      const next = { ...prev };
+      if (Object.keys(prev).length === 0) {
+        groupedFolders.slice(0, 3).forEach(([folder]) => {
+          next[folder] = true;
+        });
+      }
+      if (activeFolder) next[activeFolder] = true;
+      return next;
+    });
+  }, [groupedFolders, selectedPath]);
+
+  const toggleFolder = (folder: string) => {
+    setExpandedFolders((prev) => ({ ...prev, [folder]: !prev[folder] }));
+  };
+
   const openFile = (path: string, line = 0, symName = "") => {
     const params = new URLSearchParams();
     params.set("file", path);
@@ -155,38 +195,113 @@ function ExploreInner({ owner, repo }: { owner: string; repo: string }) {
               marginBottom: "12px",
             }}
           />
-          <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {filteredTree.map((f, idx) => {
-              const active = f.path === selectedPath;
+          <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "2px" }}>
+            {groupedFolders.map(([folder, files]) => {
+              const isFiltering = filterText.trim().length > 0;
+              const isOpen = isFiltering || Boolean(expandedFolders[folder]);
               return (
-                <li key={f.id}>
+                <li key={folder} style={{ marginBottom: "2px" }}>
                   <button
                     type="button"
-                    onClick={() => openFile(f.path)}
-                    onKeyDown={(e) => handleTreeKeyDown(e, idx)}
+                    onClick={() => toggleFolder(folder)}
+                    aria-expanded={isOpen}
                     className="mono"
                     style={{
                       width: "100%",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
                       textAlign: "left",
-                      padding: "6px 8px",
-                      fontSize: "0.8125rem",
-                      background: active ? "var(--soil-2)" : "transparent",
+                      padding: "6px 6px",
+                      fontSize: "0.78rem",
+                      background: "transparent",
                       border: 0,
-                      borderLeft: active ? "2px solid var(--verdigris)" : "2px solid transparent",
-                      color:
-                        f.parse_status === "excluded"
-                          ? "var(--silt)"
-                          : f.parse_status === "partial"
-                          ? "var(--ochre)"
-                          : active
-                          ? "var(--bone)"
-                          : "var(--dust)",
+                      borderRadius: "var(--radius-data)",
+                      color: isOpen ? "var(--bone)" : "var(--dust)",
                       cursor: "pointer",
-                      overflowWrap: "anywhere",
                     }}
                   >
-                    {f.path}
+                    <motion.span
+                      animate={{ rotate: isOpen ? 90 : 0 }}
+                      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                      style={{ display: "inline-flex", color: "var(--silt)", flexShrink: 0 }}
+                    >
+                      <ChevronRight size={13} strokeWidth={1.75} />
+                    </motion.span>
+                    <span style={{ display: "inline-flex", color: "var(--ochre)", flexShrink: 0 }}>
+                      {isOpen ? <FolderOpen size={13} strokeWidth={1.5} /> : <Folder size={13} strokeWidth={1.5} />}
+                    </span>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {folder === "." ? "(root)" : `${folder}/`}
+                    </span>
+                    <span style={{ marginLeft: "auto", color: "var(--silt)", fontSize: "0.7rem" }}>
+                      {files.length}
+                    </span>
                   </button>
+
+                  <AnimatePresence initial={false}>
+                    {isOpen ? (
+                      <motion.ul
+                        key={`folder-${folder}`}
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        style={{
+                          listStyle: "none",
+                          padding: "0 0 4px 14px",
+                          margin: 0,
+                          overflow: "hidden",
+                        }}
+                      >
+                        {files.map((f, idx) => {
+                          const active = f.path === selectedPath;
+                          return (
+                            <motion.li
+                              key={f.id}
+                              initial={{ opacity: 0, x: -4 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              transition={{
+                                duration: 0.16,
+                                delay: Math.min(idx, 8) * 0.02,
+                                ease: [0.16, 1, 0.3, 1],
+                              }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => openFile(f.path)}
+                                onKeyDown={(e) => handleTreeKeyDown(e, idx)}
+                                className="mono"
+                                style={{
+                                  width: "100%",
+                                  textAlign: "left",
+                                  padding: "5px 8px",
+                                  fontSize: "0.8rem",
+                                  background: active ? "var(--soil-2)" : "transparent",
+                                  border: 0,
+                                  borderLeft: active
+                                    ? "2px solid var(--verdigris)"
+                                    : "2px solid transparent",
+                                  color:
+                                    f.parse_status === "excluded"
+                                      ? "var(--silt)"
+                                      : f.parse_status === "partial"
+                                      ? "var(--ochre)"
+                                      : active
+                                      ? "var(--bone)"
+                                      : "var(--dust)",
+                                  cursor: "pointer",
+                                  overflowWrap: "anywhere",
+                                }}
+                              >
+                                {f.path}
+                              </button>
+                            </motion.li>
+                          );
+                        })}
+                      </motion.ul>
+                    ) : null}
+                  </AnimatePresence>
                 </li>
               );
             })}

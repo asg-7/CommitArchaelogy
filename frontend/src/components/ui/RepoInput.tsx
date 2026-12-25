@@ -1,9 +1,12 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { MagneticButton } from "@/components/motion/MagneticButton";
+import { useToast } from "@/components/ui/Toast";
+import { navigateWithTransition } from "@/lib/viewTransition";
 
 interface RepoInputProps {
   buttonLabel?: string;
@@ -38,13 +41,21 @@ export function RepoInput({
   const router = useRouter();
   const [value, setValue] = useState(initialValue);
   const [error, setError] = useState<string | null>(null);
+  const [errorCount, setErrorCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const { pushToast } = useToast();
+
+  const triggerError = (msg: string) => {
+    setError(msg);
+    setErrorCount((c) => c + 1);
+    pushToast(msg, "error");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const valid = parseClientRepoUrl(value);
     if (!valid) {
-      setError("That isn’t a GitHub repository address. Use the form github.com/owner/repo.");
+      triggerError("That isn’t a GitHub repository address. Use the form github.com/owner/repo.");
       return;
     }
     setError(null);
@@ -57,7 +68,7 @@ export function RepoInput({
       });
       const data = await res.json();
       if (!res.ok && res.status !== 202) {
-        setError(data?.message || "Could not submit this repository.");
+        triggerError(data?.message || "Could not submit this repository.");
         setSubmitting(false);
         return;
       }
@@ -65,18 +76,10 @@ export function RepoInput({
       const parts = canon.replace(/^github\.com\//, "").split("/");
       if (parts.length === 2) {
         const target = `/r/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`;
-        const doc = document as Document & {
-          startViewTransition?: (cb: () => void) => void;
-        };
-        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (!reduced && typeof doc.startViewTransition === "function") {
-          doc.startViewTransition(() => router.push(target));
-        } else {
-          router.push(target);
-        }
+        navigateWithTransition(router, target);
       }
     } catch {
-      setError("Unable to reach the indexing API. Check that the backend server is running.");
+      triggerError("Unable to reach the indexing API. Check that the backend server is running.");
       setSubmitting(false);
     }
   };
@@ -134,7 +137,18 @@ export function RepoInput({
         />
         {magnetic ? (
           <MagneticButton type="submit" disabled={submitting} cursorLabel={cursorLabel}>
-            {submitting ? "Submitting..." : buttonLabel}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={submitting ? "indexing" : "idle"}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {submitting ? "Excavating…" : buttonLabel}
+              </motion.span>
+            </AnimatePresence>
+            {submitting ? <span className="ca-btn-shimmer-bar" aria-hidden="true" /> : null}
           </MagneticButton>
         ) : (
           <button
@@ -143,14 +157,27 @@ export function RepoInput({
             className="ca-btn ca-btn-primary"
             data-cursor={cursorLabel}
           >
-            {submitting ? "Submitting..." : buttonLabel}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={submitting ? "indexing" : "idle"}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {submitting ? "Excavating…" : buttonLabel}
+              </motion.span>
+            </AnimatePresence>
+            {submitting ? <span className="ca-btn-shimmer-bar" aria-hidden="true" /> : null}
           </button>
         )}
       </div>
       {error ? (
         <p
+          key={errorCount}
           id={errId}
           role="alert"
+          className="ca-error-shake"
           style={{
             margin: "8px 0 0",
             fontSize: "0.875rem",

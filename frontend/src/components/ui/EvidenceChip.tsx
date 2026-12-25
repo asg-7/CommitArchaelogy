@@ -1,7 +1,10 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { Copy } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
+
+import { useToast } from "@/components/ui/Toast";
 
 export type EdgeClass = "direct_static" | "heuristic" | "unresolved";
 
@@ -34,6 +37,7 @@ export function EvidenceChip({
   onClick,
 }: EvidenceChipProps) {
   const [copied, setCopied] = useState(false);
+  const { pushToast } = useToast();
 
   const loc =
     lineStart && lineEnd && lineEnd !== lineStart
@@ -49,9 +53,10 @@ export function EvidenceChip({
     try {
       await navigator.clipboard.writeText(loc);
       setCopied(true);
+      pushToast(`Copied ${loc}`, "success", 2000);
       window.setTimeout(() => setCopied(false), 1200);
     } catch {
-      // Clipboard unavailable in non-HTTPS contexts
+      pushToast("Clipboard unavailable in this browser context", "error");
     }
   };
 
@@ -98,7 +103,45 @@ export function EvidenceChip({
           justifyContent: "center",
         }}
       >
-        {copied ? <Check size={13} strokeWidth={1.5} /> : <Copy size={13} strokeWidth={1.5} />}
+        <AnimatePresence mode="wait" initial={false}>
+          {copied ? (
+            <motion.svg
+              key="check"
+              width="13"
+              height="13"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              transition={{ duration: 0.14 }}
+              style={{ color: "var(--accent-structure)" }}
+            >
+              <motion.path
+                d="M3.2 8.4L6.4 11.6L12.8 4.8"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              />
+            </motion.svg>
+          ) : (
+            <motion.span
+              key="copy"
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              transition={{ duration: 0.12 }}
+              style={{ display: "inline-flex", alignItems: "center" }}
+            >
+              <Copy size={13} strokeWidth={1.5} />
+            </motion.span>
+          )}
+        </AnimatePresence>
       </button>
     </span>
   );

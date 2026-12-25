@@ -1,10 +1,12 @@
 "use client";
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 
 import { RepoShell } from "@/components/app/RepoShell";
 import { EvidenceChip, type EdgeClass } from "@/components/ui/EvidenceChip";
+import { useToast } from "@/components/ui/Toast";
 import { apiFetch, type EdgeItem, type RepositoryDetailResponse } from "@/lib/api";
 
 interface DependantItem {
@@ -63,6 +65,7 @@ export default function ImpactPage({
   const [result, setResult] = useState<ImpactPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { pushToast } = useToast();
 
   useEffect(() => {
     apiFetch<RepositoryDetailResponse>(`/api/repositories/by-name/${byNamePath}`)
@@ -89,7 +92,9 @@ export default function ImpactPage({
       });
       setResult(payload);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not run impact analysis.");
+      const msg = err instanceof Error ? err.message : "Could not run impact analysis.";
+      setError(msg);
+      pushToast(msg, "error");
     } finally {
       setLoading(false);
     }
@@ -201,11 +206,103 @@ export default function ImpactPage({
           ) : null}
         </form>
 
-        {error ? <p style={{ color: "var(--madder)" }}>{error}</p> : null}
+        {error ? (
+          <p className="ca-error-shake" role="alert" style={{ color: "var(--madder)" }}>
+            {error}
+          </p>
+        ) : null}
 
         {result ? (
-          <div style={{ display: "grid", gap: "24px" }}>
-            <section>
+          <div key={`${result.target}-${result.depth}-${result.commit_sha}`} style={{ display: "grid", gap: "24px" }}>
+            {/* Concentric Impact Rings: direct -> transitive -> tests (80ms apart) */}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: "24px",
+                padding: "16px 20px",
+                background: "var(--soil-1)",
+                border: "1px solid var(--line)",
+                borderRadius: "var(--radius-data)",
+              }}
+            >
+              <svg width="136" height="136" viewBox="0 0 136 136" aria-hidden="true">
+                <motion.circle
+                  cx="68"
+                  cy="68"
+                  r="58"
+                  fill="none"
+                  stroke="var(--ochre)"
+                  strokeWidth="1.5"
+                  strokeDasharray="4 4"
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 0.85 }}
+                  transition={{ duration: 0.32, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  style={{ transformOrigin: "68px 68px" }}
+                />
+                <motion.circle
+                  cx="68"
+                  cy="68"
+                  r="40"
+                  fill="none"
+                  stroke="var(--dust)"
+                  strokeWidth="1.5"
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 0.9 }}
+                  transition={{ duration: 0.28, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                  style={{ transformOrigin: "68px 68px" }}
+                />
+                <motion.circle
+                  cx="68"
+                  cy="68"
+                  r="22"
+                  fill="rgba(111, 184, 164, 0.12)"
+                  stroke="var(--verdigris)"
+                  strokeWidth="1.8"
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ duration: 0.24, delay: 0, ease: [0.16, 1, 0.3, 1] }}
+                  style={{ transformOrigin: "68px 68px" }}
+                />
+                <circle cx="68" cy="68" r="4.5" fill="var(--bone)" />
+              </svg>
+              <div style={{ display: "grid", gap: "6px", fontSize: "0.8125rem" }}>
+                <motion.div
+                  initial={{ opacity: 0, x: -6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.2, delay: 0 }}
+                  className="mono"
+                  style={{ color: "var(--verdigris)" }}
+                >
+                  Ring 1 · Direct dependants: {result.direct_dependants.length}
+                </motion.div>
+                <motion.div
+                  initial={{ opacity: 0, x: -6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.2, delay: 0.08 }}
+                  className="mono"
+                  style={{ color: "var(--dust)" }}
+                >
+                  Ring 2 · Transitive dependants: {result.transitive_dependants.length}
+                </motion.div>
+                <motion.div
+                  initial={{ opacity: 0, x: -6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.2, delay: 0.16 }}
+                  className="mono"
+                  style={{ color: "var(--ochre)" }}
+                >
+                  Ring 3 · Test candidates: {result.test_candidates.length}
+                </motion.div>
+              </div>
+            </div>
+
+            <motion.section
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, delay: 0, ease: [0.16, 1, 0.3, 1] }}
+            >
               <h2 className="h3-title" style={{ marginBottom: "8px" }}>
                 Direct dependants ({result.direct_dependants.length})
               </h2>
@@ -224,9 +321,13 @@ export default function ImpactPage({
                   ))}
                 </div>
               )}
-            </section>
+            </motion.section>
 
-            <section>
+            <motion.section
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+            >
               <h2 className="h3-title" style={{ marginBottom: "8px" }}>
                 Transitive dependants ({result.transitive_dependants.length})
               </h2>
@@ -245,9 +346,13 @@ export default function ImpactPage({
                   ))}
                 </div>
               )}
-            </section>
+            </motion.section>
 
-            <section>
+            <motion.section
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            >
               <h2 className="h3-title" style={{ marginBottom: "8px" }}>
                 Test candidates ({result.test_candidates.length})
               </h2>
@@ -266,7 +371,7 @@ export default function ImpactPage({
                   ))}
                 </div>
               )}
-            </section>
+            </motion.section>
 
             <section
               style={{

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { CommitItem } from "@/lib/api";
 
@@ -21,6 +21,9 @@ export function StrataTimeline({ commits, selectedSha, onSelectCommit }: StrataT
   const [expandedDir, setExpandedDir] = useState<string | null>(null);
   const [hoveredCommit, setHoveredCommit] = useState<CommitItem | null>(null);
   const [viewMode, setViewMode] = useState<"strata" | "table">("strata");
+  const [scrubPct, setScrubPct] = useState<number | null>(null);
+  const [scrubCommit, setScrubCommit] = useState<CommitItem | null>(null);
+  const scrubberRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.innerWidth < 768) {
@@ -85,6 +88,30 @@ export function StrataTimeline({ commits, selectedSha, onSelectCommit }: StrataT
   }, [commits, expandedDir]);
 
   const spanMs = Math.max(1, maxTs - minTs);
+
+  const sortedChrono = useMemo(() => {
+    return [...commits].sort(
+      (a, b) => new Date(a.authored_at).getTime() - new Date(b.authored_at).getTime()
+    );
+  }, [commits]);
+
+  const resolveScrubFromClientX = (clientX: number) => {
+    const el = scrubberRef.current;
+    if (!el || sortedChrono.length === 0) return null;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const targetTs = minTs + ratio * spanMs;
+    let best = sortedChrono[0];
+    let bestDiff = Math.abs(new Date(best.authored_at).getTime() - targetTs);
+    for (const c of sortedChrono) {
+      const diff = Math.abs(new Date(c.authored_at).getTime() - targetTs);
+      if (diff < bestDiff) {
+        best = c;
+        bestDiff = diff;
+      }
+    }
+    return { pct: ratio * 100, commit: best };
+  };
 
   return (
     <div style={{ display: "grid", gap: "14px" }}>
@@ -189,9 +216,105 @@ export function StrataTimeline({ commits, selectedSha, onSelectCommit }: StrataT
           ) : (
             <div className="mono" style={{ padding: "8px 10px", marginBottom: "12px", fontSize: "0.8125rem", color: "var(--silt)" }}>
               {new Date(minTs).toISOString().slice(0, 10)} → {new Date(maxTs).toISOString().slice(0, 10)} ·
-              Focus or click any tick to open commit details.
+              Focus, click any tick, or drag the scrubber to inspect a commit.
             </div>
           )}
+
+          {/* Interactive Timeline Scrubber */}
+          <div
+            ref={scrubberRef}
+            role="slider"
+            tabIndex={0}
+            aria-label="Timeline commit scrubber"
+            aria-valuemin={0}
+            aria-valuemax={Math.max(0, sortedChrono.length - 1)}
+            aria-valuenow={
+              scrubCommit ? sortedChrono.findIndex((c) => c.sha === scrubCommit.sha) : 0
+            }
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              const hit = resolveScrubFromClientX(e.clientX);
+              if (hit) {
+                setScrubPct(hit.pct);
+                setScrubCommit(hit.commit);
+                setHoveredCommit(hit.commit);
+              }
+            }}
+            onPointerMove={(e) => {
+              if (scrubPct === null) return;
+              const hit = resolveScrubFromClientX(e.clientX);
+              if (hit) {
+                setScrubPct(hit.pct);
+                setScrubCommit(hit.commit);
+                setHoveredCommit(hit.commit);
+              }
+            }}
+            onPointerUp={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+              if (scrubCommit) {
+                onSelectCommit(scrubCommit.sha);
+              }
+              setScrubPct(null);
+            }}
+            style={{
+              position: "relative",
+              height: "24px",
+              marginBottom: "12px",
+              display: "flex",
+              alignItems: "center",
+              cursor: "ew-resize",
+              touchAction: "none",
+              userSelect: "none",
+            }}
+          >
+            <div
+              style={{
+                width: "100%",
+                height: "2px",
+                background: "var(--line-strong)",
+                borderRadius: "1px",
+              }}
+            />
+            {scrubPct !== null && scrubCommit ? (
+              <>
+                <div
+                  style={{
+                    position: "absolute",
+                    left: `${scrubPct}%`,
+                    top: "4px",
+                    bottom: "4px",
+                    width: "2px",
+                    background: "var(--bone)",
+                    transform: "translateX(-50%)",
+                    pointerEvents: "none",
+                  }}
+                />
+                <div
+                  className="mono"
+                  style={{
+                    position: "absolute",
+                    left: `${Math.min(86, Math.max(14, scrubPct))}%`,
+                    bottom: "28px",
+                    transform: "translateX(-50%)",
+                    padding: "4px 8px",
+                    background: "var(--soil-2)",
+                    border: "1px solid var(--ochre)",
+                    borderRadius: "var(--radius-data)",
+                    color: "var(--bone)",
+                    fontSize: "0.75rem",
+                    whiteSpace: "nowrap",
+                    pointerEvents: "none",
+                    zIndex: 10,
+                    boxShadow: "0 6px 16px rgba(0,0,0,0.45)",
+                  }}
+                >
+                  {scrubCommit.sha.slice(0, 8)} · {scrubCommit.authored_at.slice(0, 10)}
+                </div>
+              </>
+            ) : null}
+          </div>
 
           <div style={{ display: "grid", gap: "10px" }}>
             {rows.map(([dir, entries]) => (
