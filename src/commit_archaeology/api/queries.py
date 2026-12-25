@@ -453,6 +453,151 @@ def query_graph_neighbourhood(
         }
 
 
+def query_architecture_graph(
+    db_url: str,
+    snapshot_id: uuid.UUID,
+    commit_sha: str,
+    *,
+    repo_url: str,
+    owner: str,
+    repo_name: str,
+) -> dict[str, Any]:
+    with connect_db(db_url) as conn:
+        files = conn.execute(
+            """
+            SELECT id::text AS id, path, language, line_count, is_test, parse_status
+            FROM files
+            WHERE snapshot_id = %s AND parse_status IN ('parsed', 'partial')
+            ORDER BY path ASC
+            """,
+            (snapshot_id,),
+        ).fetchall()
+
+        raw_edges = conn.execute(
+            """
+            SELECT id::text AS id, source_node_type, source_node_id, source_label,
+                   target_node_type, target_node_id, target_label, edge_type,
+                   evidence_type, source_path, source_line_start, source_line_end,
+                   resolution_status, confidence, unresolved_reason, parser_version
+            FROM dependency_edges
+            WHERE snapshot_id = %s AND edge_type <> 'contains'
+            ORDER BY source_path ASC, source_line_start ASC, id ASC
+            """,
+            (snapshot_id,),
+        ).fetchall()
+
+        symbol_to_file = {
+            str(r["id"]): str(r["file_id"])
+            for r in conn.execute(
+                "SELECT id::text AS id, file_id::text AS file_id FROM symbols WHERE snapshot_id = %s",
+                (snapshot_id,),
+            ).fetchall()
+        }
+
+    file_by_id: dict[str, dict[str, Any]] = {}
+    file_by_path: dict[str, dict[str, Any]] = {}
+    for f in files:
+        fpath = str(f["path"])
+        parts = fpath.split("/")
+        group = parts[0] if len(parts) > 1 else "root"
+        base_name = parts[-1]
+        comp_name = base_name.rsplit(".", 1)[0] if "." in base_name else base_name
+        comp = {
+            "id": str(f["id"]),
+            "name": comp_name,
+            "file_name": base_name,
+            "path": fpath,
+            "group": group,
+            "node_type": "test" if f["is_test"] else "file",
+            "language": f["language"] or "unknown",
+            "line_count": int(f["line_count"] or 0),
+            "github_url": f"{repo_url.rstrip('/')}/blob/{commit_sha}/{fpath}",
+        }
+        file_by_id[comp["id"]] = comp
+        file_by_path[fpath] = comp
+
+    connections: list[dict[str, Any]] = []
+    seen_pairs: set[tuple[str, str, str]] = set()
+    degree: dict[str, int] = {}
+
+    for e in raw_edges:
+        sid = str(e["source_node_id"])
+        tid = str(e["target_node_id"])
+        src_comp = file_by_path.get(str(e["source_path"])) or file_by_id.get(sid) or file_by_id.get(symbol_to_file.get(sid, ""))
+        tgt_comp = file_by_id.get(tid) or file_by_id.get(symbol_to_file.get(tid, "")) or file_by_path.get(str(e["target_label"]))
+        if not src_comp or not tgt_comp or src_comp["id"] == tgt_comp["id"]:
+            continue
+        pair = (src_comp["id"], tgt_comp["id"], str(e["edge_type"]))
+        if pair in seen_pairs:
+            continue
+        seen_pairs.add(pair)
+        degree[src_comp["id"]] = degree.get(src_comp["id"], 0) + 1
+        degree[tgt_comp["id"]] = degree.get(tgt_comp["id"], 0) + 1
+        connections.append(
+            {
+                "id": str(e["id"]),
+                "source_id": src_comp["id"],
+                "target_id": tgt_comp["id"],
+                "source_label": src_comp["name"],
+                "target_label": tgt_comp["name"],
+                "edge_type": e["edge_type"],
+                "evidence_type": e["evidence_type"],
+                "source_path": e["source_path"],
+                "source_line_start": int(e["source_line_start"] or 1),
+                "resolution_status": e["resolution_status"],
+                "confidence": float(e["confidence"] or 0.0),
+            }
+        )
+
+    groups_map: dict[str, dict[str, Any]] = {}
+    for comp in file_by_id.values():
+        gname = comp["group"]
+        if gname not in groups_map:
+            groups_map[gname] = {"name": gname, "component_ids": [], "edge_count": 0}
+        groups_map[gname]["component_ids"].append(comp["id"])
+    for conn_item in connections:
+        sc = file_by_id.get(conn_item["source_id"])
+        if sc and sc["group"] in groups_map:
+            groups_map[sc["group"]]["edge_count"] += 1
+
+    ranked = sorted(
+        file_by_id.values(),
+        key=lambda c: (-degree.get(c["id"], 0), c["path"]),
+    )
+    entry_points = [
+        {
+            "file": c["file_name"],
+            "path": c["path"],
+            "role": f"{c['group']} module ({degree.get(c['id'], 0)} connections)",
+        }
+        for c in ranked[:5]
+    ]
+    langs = sorted({c["language"] for c in file_by_id.values() if c["language"] != "unknown"})
+    lang_str = ", ".join(langs[:3]) if langs else "source"
+    entry_names = ", ".join(ep["file"] for ep in entry_points[:3]) or "core modules"
+    summary_text = (
+        f"{owner}/{repo_name} is a {lang_str} codebase organized into "
+        f"{len(groups_map)} module groups and {len(file_by_id)} parsed components. "
+        f"Execution and data flow center around {entry_names}, connected by "
+        f"{len(connections)} statically extracted relationships."
+    )
+
+    return {
+        "snapshot_id": str(snapshot_id),
+        "commit_sha": commit_sha,
+        "repository_url": repo_url,
+        "components": list(file_by_id.values()),
+        "connections": connections,
+        "groups": list(groups_map.values()),
+        "summary": {
+            "text": summary_text,
+            "entry_points": entry_points,
+            "components_count": len(file_by_id),
+            "connections_count": len(connections),
+        },
+    }
+
+
 def compute_impact_analysis(
     db_url: str,
     snapshot_id: uuid.UUID,

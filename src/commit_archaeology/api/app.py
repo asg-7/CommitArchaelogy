@@ -21,6 +21,7 @@ from commit_archaeology.api.queries import (
     build_overview_payload,
     compute_impact_analysis,
     compute_signals,
+    query_architecture_graph,
     query_graph_neighbourhood,
     query_search,
     resolve_repository_and_snapshot,
@@ -613,6 +614,21 @@ def create_app(
             )
             conn.commit()
         return payload
+
+    @app.get("/api/repositories/{repo_id}/architecture")
+    def get_architecture(
+        repo_id: str,
+        sha: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        repo, snap = resolve_repository_and_snapshot(cfg.database_url, repo_id, sha=sha, require_ready=True)
+        return query_architecture_graph(
+            cfg.database_url,
+            snap["id"],
+            snap["commit_sha"],
+            repo_url=str(repo["url"]),
+            owner=str(repo["owner"]),
+            repo_name=str(repo["name"]),
+        )
 
     @app.get("/api/repositories/{repo_id}/commits")
     def get_commits(

@@ -37,6 +37,7 @@ class ParsedCall:
     callee_name: str
     line_start: int
     line_end: int
+    ref_kind: str = "call"  # call | renders
 
 
 @dataclass(frozen=True)

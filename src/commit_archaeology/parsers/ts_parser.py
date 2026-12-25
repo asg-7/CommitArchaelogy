@@ -248,6 +248,22 @@ def parse_ts_js(
                     walk(ch, scope, inside_class, exported)
             return
 
+        if ntype in ("jsx_opening_element", "jsx_self_closing_element"):
+            tag_node = node.child_by_field_name("name")
+            if tag_node is not None:
+                tag_name = _node_text(tag_node, content_bytes)
+                # Uppercase JSX tags represent React components rather than intrinsic HTML elements
+                if tag_name and tag_name[0].isupper():
+                    calls.append(
+                        ParsedCall(
+                            caller_qualified_name=".".join(scope) if scope else None,
+                            callee_name=tag_name,
+                            line_start=node.start_point[0] + 1,
+                            line_end=node.end_point[0] + 1,
+                            ref_kind="renders",
+                        )
+                    )
+
         if ntype == "call_expression":
             func_node = node.child_by_field_name("function")
             args_node = node.child_by_field_name("arguments")

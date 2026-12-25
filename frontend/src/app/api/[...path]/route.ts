@@ -258,12 +258,6 @@ async function fetchLiveGitHubFallback(owner: string, repo: string) {
 async function resolveBundle(identifier: string) {
   const demoKey = findDemoKey(identifier);
   if (demoKey) return DEMO_DATA[demoKey];
-  const decoded = decodeURIComponent(identifier).replace(/^github\.com\//i, "");
-  const parts = decoded.split("/").filter(Boolean);
-  if (parts.length === 2) {
-    const live = await fetchLiveGitHubFallback(parts[0], parts[1]);
-    if (live && !live.error) return live;
-  }
   return null;
 }
 
@@ -292,7 +286,12 @@ async function tryProxy(
       },
     });
   } catch {
-    return null;
+    return errJson(
+      503,
+      "backend_unavailable",
+      "The Commit Archaeology indexing service is currently unreachable.",
+      "Check that the FastAPI backend is running and API_ORIGIN is configured properly."
+    );
   }
 }
 
@@ -368,36 +367,11 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
           reused: true,
         });
       }
-      const live = await fetchLiveGitHubFallback(parsed.owner, parsed.repo);
-      if (live?.error === 404) {
-        return errJson(
-          404,
-          "repository_not_found_or_private",
-          `We couldn’t read ${parsed.canonical}. It may be private, renamed or deleted.`,
-          "Verify the repository exists on GitHub and is publicly accessible."
-        );
-      }
-      if (live?.error) {
-        return errJson(
-          503,
-          "llm_unavailable",
-          "GitHub API rate limit reached for live preview.",
-          "Try one of the pre-indexed demo repositories or retry shortly."
-        );
-      }
-      const d = live.detail;
-      return NextResponse.json(
-        {
-          repository_id: d.repository.id,
-          snapshot_id: d.snapshot.id,
-          job_id: d.snapshot.id,
-          canonical_name: d.repository.canonical_name,
-          commit_sha: d.snapshot.commit_sha,
-          branch: d.snapshot.branch,
-          status: d.snapshot.status,
-          reused: false,
-        },
-        { status: 201 }
+      return errJson(
+        503,
+        "indexing_service_unavailable",
+        `Full AST parsing for ${parsed.canonical} requires the Python indexing backend.`,
+        "Configure API_ORIGIN to point to the running Commit Archaeology FastAPI service, or try the pre-indexed encode/httpx demo."
       );
     }
   }
@@ -530,6 +504,95 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
         depth: Math.min(3, Math.max(1, depth)),
         nodes,
         edges: filteredEdges,
+      });
+    }
+
+    if (action === "architecture") {
+      const repoUrl = bundle.detail.repository.url;
+      const sha = bundle.detail.snapshot.commit_sha;
+      const allEdges = (bundle.edges || []) as any[];
+      const allFiles = (bundle.tree || []).filter((f: any) => f.parse_status === "parsed" || f.parse_status === "partial");
+      const fileMap = new Map<string, any>();
+      for (const f of allFiles) {
+        const parts = String(f.path).split("/");
+        const group = parts.length > 1 ? parts[0] : "root";
+        const baseName = parts[parts.length - 1];
+        const compName = baseName.replace(/\.[^.]+$/, "");
+        fileMap.set(f.id, {
+          id: f.id,
+          name: compName,
+          file_name: baseName,
+          path: f.path,
+          group,
+          node_type: "file",
+          language: f.language || "unknown",
+          line_count: f.line_count || 0,
+          github_url: `${repoUrl}/blob/${sha}/${f.path}`,
+        });
+      }
+      const fileByPath = new Map<string, any>();
+      for (const comp of fileMap.values()) fileByPath.set(comp.path, comp);
+
+      const archEdges: any[] = [];
+      const seenPair = new Set<string>();
+      for (const e of allEdges) {
+        if (e.edge_type === "contains") continue;
+        const srcComp = fileByPath.get(e.source_path) || fileMap.get(e.source_node_id);
+        const tgtComp = fileMap.get(e.target_node_id) || fileByPath.get(e.target_label);
+        if (!srcComp || !tgtComp || srcComp.id === tgtComp.id) continue;
+        const pairKey = `${srcComp.id}->${tgtComp.id}:${e.edge_type}`;
+        if (seenPair.has(pairKey)) continue;
+        seenPair.add(pairKey);
+        archEdges.push({
+          id: e.id,
+          source_id: srcComp.id,
+          target_id: tgtComp.id,
+          source_label: srcComp.name,
+          target_label: tgtComp.name,
+          edge_type: e.edge_type,
+          evidence_type: e.evidence_type,
+          source_path: e.source_path,
+          source_line_start: e.source_line_start,
+          resolution_status: e.resolution_status,
+          confidence: e.confidence,
+        });
+      }
+
+      const groupMap = new Map<string, { name: string; component_ids: string[]; edge_count: number }>();
+      for (const comp of fileMap.values()) {
+        const g = groupMap.get(comp.group) || { name: comp.group, component_ids: [] as string[], edge_count: 0 };
+        g.component_ids.push(String(comp.id));
+        groupMap.set(comp.group, g);
+      }
+      for (const ed of archEdges) {
+        const sc = fileMap.get(ed.source_id);
+        if (sc && groupMap.has(sc.group)) {
+          groupMap.get(sc.group)!.edge_count += 1;
+        }
+      }
+
+      const central = bundle.detail.overview?.central_modules || [];
+      const entryPoints = central.slice(0, 5).map((m: any) => ({
+        file: m.path.split("/").pop() || m.path,
+        path: m.path,
+        role: m.definition || `${m.in_degree} incoming, ${m.out_degree} outgoing connections`,
+      }));
+      const langs = (bundle.detail.overview?.languages || []).slice(0, 3).map((l: any) => l.language).join(", ");
+      const summary = `${bundle.detail.repository.owner}/${bundle.detail.repository.name} is a ${langs || "software"} codebase organized across ${groupMap.size} module groups and ${fileMap.size} parsed source components. The architecture centers around ${entryPoints.slice(0, 3).map((e: any) => e.file).join(", ")}, connected by ${archEdges.length} statically verified relationships.`;
+
+      return NextResponse.json({
+        snapshot_id: bundle.detail.snapshot.id,
+        commit_sha: sha,
+        repository_url: repoUrl,
+        components: Array.from(fileMap.values()),
+        connections: archEdges,
+        groups: Array.from(groupMap.values()),
+        summary: {
+          text: summary,
+          entry_points: entryPoints,
+          components_count: fileMap.size,
+          connections_count: archEdges.length,
+        },
       });
     }
 

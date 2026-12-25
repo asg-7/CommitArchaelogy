@@ -1,40 +1,29 @@
 "use client";
 
-import { Search } from "lucide-react";
-import { motion } from "motion/react";
+import { Info, Search } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { CommandPalette } from "@/components/app/CommandPalette";
-import { navigateWithTransition } from "@/lib/viewTransition";
 
 interface RepoShellProps {
   owner: string;
   repo: string;
+  branch?: string | null;
   commitSha?: string | null;
   status?: string | null;
   children: React.ReactNode;
 }
 
-const TABS = [
-  { key: "overview", label: "Overview", suffix: "" },
-  { key: "explore", label: "Explore", suffix: "/explore" },
-  { key: "graph", label: "Graph", suffix: "/graph" },
-  { key: "history", label: "History", suffix: "/history" },
-  { key: "ask", label: "Ask", suffix: "/ask" },
-  { key: "impact", label: "Impact", suffix: "/impact" },
-  { key: "signals", label: "Signals", suffix: "/signals" },
-];
-
-export function RepoShell({ owner, repo, commitSha, status, children }: RepoShellProps) {
-  const pathname = usePathname();
-  const router = useRouter();
+export function RepoShell({
+  owner,
+  repo,
+  branch,
+  commitSha,
+  status,
+  children,
+}: RepoShellProps) {
   const [paletteOpen, setPaletteOpen] = useState(false);
-
-  const base = `/r/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
-  const activeKey =
-    TABS.find((t) => t.suffix && pathname?.startsWith(`${base}${t.suffix}`))?.key || "overview";
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -46,18 +35,6 @@ export function RepoShell({ owner, repo, commitSha, status, children }: RepoShel
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-
-  const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    if (e.key === "ArrowRight") {
-      e.preventDefault();
-      const next = TABS[(idx + 1) % TABS.length];
-      navigateWithTransition(router, `${base}${next.suffix}`);
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      const prev = TABS[(idx - 1 + TABS.length) % TABS.length];
-      navigateWithTransition(router, `${base}${prev.suffix}`);
-    }
-  };
 
   const statusColor =
     status === "ready"
@@ -87,58 +64,71 @@ export function RepoShell({ owner, repo, commitSha, status, children }: RepoShel
             alignItems: "center",
             justifyContent: "space-between",
             gap: "12px",
-            paddingBlock: "12px 0",
+            minHeight: "56px",
+            paddingBlock: "10px",
           }}
         >
-          <div style={{ display: "flex", alignItems: "baseline", gap: "12px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: "10px", flexWrap: "wrap" }}>
             <Link
               href="/"
               style={{
                 fontSize: "0.8125rem",
                 color: "var(--silt)",
                 textDecoration: "none",
+                fontWeight: 500,
               }}
             >
               Commit Archaeology
             </Link>
             <span style={{ color: "var(--line-strong)" }}>/</span>
-            <span
+            <Link
+              href={`/r/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`}
               style={{
                 fontFamily: "var(--font-display)",
                 fontWeight: 700,
-                fontSize: "1.25rem",
+                fontSize: "1.125rem",
                 letterSpacing: "-0.02em",
+                textDecoration: "none",
                 viewTransitionName: "repo-identity",
               }}
             >
               {owner}/{repo}
-            </span>
+            </Link>
+            {branch ? (
+              <span className="mono" style={{ fontSize: "0.78rem", color: "var(--dust)" }}>
+                {branch}
+              </span>
+            ) : null}
             {commitSha ? (
-              <span className="mono" style={{ fontSize: "0.8125rem", color: "var(--silt)" }}>
-                @{commitSha.slice(0, 8)}
+              <span className="mono" style={{ fontSize: "0.78rem", color: "var(--silt)" }}>
+                @{commitSha.slice(0, 7)}
               </span>
             ) : null}
             {status ? (
-              <span className="mono" style={{ fontSize: "0.75rem", color: statusColor }}>
+              <span
+                className="mono"
+                style={{
+                  fontSize: "0.72rem",
+                  color: statusColor,
+                  padding: "2px 7px",
+                  border: `1px solid ${statusColor}`,
+                  borderRadius: "999px",
+                  opacity: 0.9,
+                }}
+              >
                 {status}
               </span>
             ) : null}
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <Link
-              href="/limits"
-              style={{ fontSize: "0.8125rem", color: "var(--silt)", textDecoration: "none" }}
-            >
-              Limits
-            </Link>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="Open search command palette"
               className="ca-btn ca-btn-secondary"
               style={{
-                minHeight: "38px",
+                minHeight: "36px",
                 padding: "6px 12px",
                 color: "var(--dust)",
                 fontSize: "0.8125rem",
@@ -146,74 +136,26 @@ export function RepoShell({ owner, repo, commitSha, status, children }: RepoShel
             >
               <Search size={14} strokeWidth={1.5} aria-hidden="true" />
               <span>Search</span>
-              <span className="mono" style={{ color: "var(--silt)", fontSize: "0.75rem" }}>
+              <span className="mono" style={{ color: "var(--silt)", fontSize: "0.72rem" }}>
                 Ctrl K
               </span>
             </button>
+            <Link
+              href="/limits"
+              aria-label="Analysis scope and limitations"
+              title="Analysis scope and limitations"
+              className="ca-btn ca-btn-secondary"
+              style={{
+                minHeight: "36px",
+                minWidth: "36px",
+                padding: "6px",
+                color: "var(--silt)",
+              }}
+            >
+              <Info size={15} strokeWidth={1.5} aria-hidden="true" />
+            </Link>
           </div>
         </div>
-
-        {/* CP-03 Accessible Tab Bar with M-08 shared underline */}
-        <nav
-          className="ca-container"
-          aria-label="Repository investigation views"
-          style={{ overflowX: "auto" }}
-        >
-          <div
-            role="tablist"
-            style={{
-              display: "flex",
-              gap: "4px",
-              paddingTop: "6px",
-            }}
-          >
-            {TABS.map((t, idx) => {
-              const selected = activeKey === t.key;
-              return (
-                <Link
-                  key={t.key}
-                  role="tab"
-                  aria-selected={selected}
-                  href={`${base}${t.suffix}`}
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                    e.preventDefault();
-                    navigateWithTransition(router, `${base}${t.suffix}`);
-                  }}
-                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                  style={{
-                    position: "relative",
-                    padding: "10px 14px",
-                    textDecoration: "none",
-                    fontSize: "0.9375rem",
-                    fontWeight: selected ? 600 : 400,
-                    color: selected ? "var(--bone)" : "var(--dust)",
-                    whiteSpace: "nowrap",
-                    minHeight: "44px",
-                    display: "inline-flex",
-                    alignItems: "center",
-                  }}
-                >
-                  {t.label}
-                  {selected ? (
-                    <motion.span
-                      layoutId="repo-tab-underline"
-                      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                      style={{
-                        position: "absolute",
-                        left: 14,
-                        right: 14,
-                        bottom: 0,
-                        height: "2px",
-                        background: "var(--ochre)",
-                      }}
-                    />
-                  ) : null}
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
       </header>
 
       <main>{children}</main>

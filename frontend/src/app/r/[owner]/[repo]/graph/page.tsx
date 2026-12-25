@@ -3,9 +3,10 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, use, useEffect, useState } from "react";
 
+import { ArchitectureGraph } from "@/components/app/ArchitectureGraph";
 import { GraphView } from "@/components/app/GraphView";
 import { RepoShell } from "@/components/app/RepoShell";
-import { apiFetch, type EdgeItem, type GraphNodeItem } from "@/lib/api";
+import { apiFetch, type ArchitectureResponse, type EdgeItem, type GraphNodeItem } from "@/lib/api";
 
 interface GraphApiResponse {
   snapshot_id: string;
@@ -25,7 +26,9 @@ function GraphPageInner({ owner, repo }: { owner: string; repo: string }) {
   const depth = Math.min(3, Math.max(1, Number(searchParams.get("depth") || "1")));
   const edgeClass = searchParams.get("edge_class") || "";
   const directory = searchParams.get("directory") || "";
+  const focusedMode = Boolean(centerId || centerPath);
 
+  const [arch, setArch] = useState<ArchitectureResponse | null>(null);
   const [graph, setGraph] = useState<GraphApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +36,16 @@ function GraphPageInner({ owner, repo }: { owner: string; repo: string }) {
   const basePath = `/r/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
 
   useEffect(() => {
+    if (!focusedMode) {
+      apiFetch<ArchitectureResponse>(`/api/repositories/${slug}/architecture`)
+        .then((res) => {
+          setArch(res);
+          setError(null);
+        })
+        .catch((err: Error) => setError(err.message));
+      return;
+    }
+
     const qs = new URLSearchParams();
     qs.set("depth", String(depth));
     if (centerId) qs.set("center_id", centerId);
@@ -46,7 +59,7 @@ function GraphPageInner({ owner, repo }: { owner: string; repo: string }) {
         setError(null);
       })
       .catch((err: Error) => setError(err.message));
-  }, [slug, depth, centerId, centerPath, edgeClass, directory]);
+  }, [slug, focusedMode, depth, centerId, centerPath, edgeClass, directory]);
 
   const updateParams = (patch: Record<string, string>) => {
     const next = new URLSearchParams(searchParams.toString());
@@ -58,18 +71,18 @@ function GraphPageInner({ owner, repo }: { owner: string; repo: string }) {
   };
 
   return (
-    <RepoShell owner={owner} repo={repo} commitSha={graph?.commit_sha} status={error ? "error" : "ready"}>
-      <div className="ca-container" style={{ paddingBlock: "28px 64px", display: "grid", gap: "18px" }}>
-        <div>
-          <h1 className="h2-title">Focused dependency neighbourhood</h1>
-          <p style={{ color: "var(--dust)", margin: "6px 0 0", fontSize: "0.9375rem" }}>
-            Bounded to depth 1–3 around a selected node so large repositories never collapse into an unreadable hairball.
-          </p>
-        </div>
-
+    <RepoShell
+      owner={owner}
+      repo={repo}
+      commitSha={arch?.commit_sha || graph?.commit_sha}
+      status={error ? "error" : "ready"}
+    >
+      <div className="ca-container" style={{ paddingBlock: "22px 64px", display: "grid", gap: "18px" }}>
         {error ? (
-          <p style={{ color: "var(--madder)" }}>{error}</p>
-        ) : graph ? (
+          <p className="ca-error-shake" role="alert" style={{ color: "var(--madder)" }}>
+            {error}
+          </p>
+        ) : focusedMode && graph ? (
           <GraphView
             owner={owner}
             repo={repo}
@@ -85,8 +98,10 @@ function GraphPageInner({ owner, repo }: { owner: string; repo: string }) {
             onChangeEdgeClass={(cls) => updateParams({ edge_class: cls })}
             onChangeDirectory={(dir) => updateParams({ directory: dir })}
           />
+        ) : arch ? (
+          <ArchitectureGraph owner={owner} repo={repo} data={arch} />
         ) : (
-          <div className="ca-skeleton" style={{ height: "420px" }} />
+          <div className="ca-skeleton" style={{ height: "480px" }} />
         )}
       </div>
     </RepoShell>

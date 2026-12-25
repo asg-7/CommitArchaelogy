@@ -108,6 +108,53 @@ export interface GraphNodeItem {
   is_center?: boolean;
 }
 
+export interface ArchitectureComponent {
+  id: string;
+  name: string;
+  file_name: string;
+  path: string;
+  group: string;
+  node_type: string;
+  language: string;
+  line_count: number;
+  github_url: string;
+}
+
+export interface ArchitectureConnection {
+  id: string;
+  source_id: string;
+  target_id: string;
+  source_label: string;
+  target_label: string;
+  edge_type: string;
+  evidence_type: string;
+  source_path: string;
+  source_line_start: number;
+  resolution_status: EdgeClass;
+  confidence: number;
+}
+
+export interface ArchitectureGroup {
+  name: string;
+  component_ids: string[];
+  edge_count: number;
+}
+
+export interface ArchitectureResponse {
+  snapshot_id: string;
+  commit_sha: string;
+  repository_url: string;
+  components: ArchitectureComponent[];
+  connections: ArchitectureConnection[];
+  groups: ArchitectureGroup[];
+  summary: {
+    text: string;
+    entry_points: Array<{ file: string; path: string; role: string }>;
+    components_count: number;
+    connections_count: number;
+  };
+}
+
 export interface CommitFileEntry {
   path: string;
   old_path: string | null;

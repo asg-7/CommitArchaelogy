@@ -409,10 +409,12 @@ def build_graph_artifacts(
                 src_type = caller_sym.kind if caller_sym else "file"
                 src_id = str(caller_sym.symbol_id if caller_sym else f.file_id)
                 src_lbl = caller_sym.qualified_name if caller_sym else f.path
+                edge_type = "renders" if call.ref_kind == "renders" else "calls"
+                ev_type = "ast_jsx" if call.ref_kind == "renders" else "ast_call"
                 add_edge(
                     EdgeInput(
                         edge_id=det_uuid(
-                            snapshot_id, "edge", "calls", src_id, tgt_sym.symbol_id, call.line_start
+                            snapshot_id, "edge", edge_type, src_id, tgt_sym.symbol_id, call.line_start
                         ),
                         source_node_type=src_type,
                         source_node_id=src_id,
@@ -420,8 +422,8 @@ def build_graph_artifacts(
                         target_node_type=tgt_sym.kind,
                         target_node_id=str(tgt_sym.symbol_id),
                         target_label=f"{tgt_sym.path}:{tgt_sym.qualified_name}",
-                        edge_type="calls",
-                        evidence_type="ast_call",
+                        edge_type=edge_type,
+                        evidence_type=ev_type,
                         source_path=f.path,
                         source_line_start=call.line_start,
                         source_line_end=call.line_end,
@@ -444,7 +446,7 @@ def build_graph_artifacts(
                         line_end=call.line_end,
                         col_start=0,
                         col_end=0,
-                        ref_kind="call",
+                        ref_kind=call.ref_kind,
                         resolution_status="direct_static",
                         reason=None,
                         parser_version=parser_version,
