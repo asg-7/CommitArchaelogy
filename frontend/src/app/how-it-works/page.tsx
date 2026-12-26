@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { MarketingFooter, MarketingNav } from "@/components/marketing/MarketingChrome";
+import { Panel } from "@/components/ui/primitives";
 import { ProvenanceLegend } from "@/components/ui/ProvenanceLegend";
 
 export default function HowItWorksPage() {
@@ -23,7 +24,7 @@ export default function HowItWorksPage() {
           <h2 className="h2-title" style={{ marginBottom: "18px" }}>
             Pipeline stages
           </h2>
-          <div style={{ display: "grid", gap: "0" }}>
+          <Panel style={{ padding: "0 var(--space-6)" }}>
             {[
               [
                 "Validate and normalize",
@@ -49,7 +50,7 @@ export default function HowItWorksPage() {
                 "Grounded answers",
                 "Every claim points back to a real file and a real commit. Unverified citations are stripped.",
               ],
-            ].map(([title, body]) => (
+            ].map(([title, body], idx) => (
               <div
                 key={title}
                 style={{
@@ -57,14 +58,14 @@ export default function HowItWorksPage() {
                   gridTemplateColumns: "minmax(200px, 280px) 1fr",
                   gap: "16px",
                   paddingBlock: "18px",
-                  borderTop: "1px solid var(--line)",
+                  borderTop: idx === 0 ? "none" : "1px solid var(--line)",
                 }}
               >
                 <strong style={{ color: "var(--bone)" }}>{title}</strong>
                 <span style={{ color: "var(--dust)" }}>{body}</span>
               </div>
             ))}
-          </div>
+          </Panel>
         </section>
 
         <section style={{ borderTop: "1px solid var(--line)", paddingTop: "32px", display: "grid", gap: "16px" }}>
@@ -73,7 +74,9 @@ export default function HowItWorksPage() {
             Every relationship on screen separates direct static structure from heuristics and
             runtime patterns that static analysis cannot see.
           </p>
-          <ProvenanceLegend />
+          <Panel style={{ padding: "var(--space-4)" }}>
+            <ProvenanceLegend />
+          </Panel>
         </section>
 
         <div>

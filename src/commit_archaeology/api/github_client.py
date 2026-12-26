@@ -89,16 +89,32 @@ def fetch_github_repo_metadata(
 
         branch_resp = http.get(
             f"https://api.github.com/repos/{canon.owner}/{canon.repo}/branches/{default_branch}",
-            headers=headers, follow_redirects=False,
+            headers=headers,
+            follow_redirects=False,
         )
+        if 300 <= branch_resp.status_code < 400:
+            raise ApiError(
+                400,
+                "unsupported_host",
+                "Repository redirects are not followed.",
+                "Submit the canonical public GitHub repository URL.",
+            )
         if branch_resp.status_code == 200:
             bdata = branch_resp.json()
             head_sha = str(bdata.get("commit", {}).get("sha") or "")
         else:
             commits_resp = http.get(
                 f"https://api.github.com/repos/{canon.owner}/{canon.repo}/commits/{default_branch}",
-                headers=headers, follow_redirects=False,
+                headers=headers,
+                follow_redirects=False,
             )
+            if 300 <= commits_resp.status_code < 400:
+                raise ApiError(
+                    400,
+                    "unsupported_host",
+                    "Repository redirects are not followed.",
+                    "Submit the canonical public GitHub repository URL.",
+                )
             if commits_resp.status_code != 200:
                 raise ApiError(
                     404,

@@ -7,6 +7,7 @@ import { ArchitectureGraph } from "@/components/app/ArchitectureGraph";
 import { OrbLoader } from "@/components/app/OrbLoader";
 import { RepoShell } from "@/components/app/RepoShell";
 import { RepositoryIntroduction } from "@/components/app/RepositoryIntroduction";
+import { Button, StateNotice } from "@/components/ui/primitives";
 import {
   apiFetch,
   type ArchitectureResponse,
@@ -89,19 +90,17 @@ export default function RepositoryGraphHomePage({
   if (error && !detail) {
     return (
       <RepoShell owner={owner} repo={repo} status="error">
-        <div className="ca-container" style={{ paddingBlock: "48px", display: "grid", gap: "12px" }}>
-          <h1 className="h2-title">Repository unavailable</h1>
-          <p className="ca-error-shake" role="alert" style={{ color: "var(--madder)", maxWidth: "62ch", margin: 0 }}>
-            {error}
-          </p>
-          <p style={{ color: "var(--silt)", fontSize: "0.875rem", margin: 0 }}>
-            Checked <span className="mono">github.com/{owner}/{repo}</span>.
-          </p>
-          <div>
-            <Link href="/" className="ca-btn ca-btn-secondary" style={{ marginTop: "6px" }}>
-              Return to repository input
-            </Link>
-          </div>
+        <div className="ca-container" style={{ paddingBlock: "48px" }}>
+          <StateNotice
+            variant="error"
+            title="Repository unavailable"
+            description={`${error} Checked github.com/${owner}/${repo}.`}
+            action={
+              <Link href="/" className="ca-btn ca-btn-secondary" style={{ marginTop: "6px" }}>
+                Return to repository input
+              </Link>
+            }
+          />
         </div>
       </RepoShell>
     );
@@ -121,19 +120,22 @@ export default function RepositoryGraphHomePage({
   if (snap.status === "failed") {
     return (
       <RepoShell owner={owner} repo={repo} branch={snap.branch} commitSha={snap.commit_sha} status="failed">
-        <div className="ca-container" style={{ paddingBlock: "48px", display: "grid", gap: "14px" }}>
-          <h1 className="h2-title">Indexing failed</h1>
-          <p style={{ color: "var(--madder)", maxWidth: "60ch", margin: 0 }}>
-            {snap.error_message || "The repository could not be parsed into an architecture graph."}
-          </p>
-          <div style={{ display: "flex", gap: "10px" }}>
-            <button type="button" onClick={handleRetry} disabled={retrying} className="ca-btn ca-btn-primary">
-              {retrying ? "Retrying…" : "Retry indexing"}
-            </button>
-            <Link href="/" className="ca-btn ca-btn-secondary">
-              Try another repository
-            </Link>
-          </div>
+        <div className="ca-container" style={{ paddingBlock: "48px" }}>
+          <StateNotice
+            variant="error"
+            title="Indexing failed"
+            description={snap.error_message || "The repository could not be parsed into an architecture graph."}
+            action={
+              <div style={{ display: "flex", gap: "10px", marginTop: "6px" }}>
+                <Button variant="primary" loading={retrying} onClick={handleRetry}>
+                  {retrying ? "Retrying…" : "Retry indexing"}
+                </Button>
+                <Link href="/" className="ca-btn ca-btn-secondary">
+                  Try another repository
+                </Link>
+              </div>
+            }
+          />
         </div>
       </RepoShell>
     );
@@ -172,17 +174,20 @@ export default function RepositoryGraphHomePage({
         commitSha={snap.commit_sha}
         status="partial"
       >
-        <div className="ca-container" style={{ paddingBlock: "48px", display: "grid", gap: "12px" }}>
-          <h1 className="h2-title">No parseable source components found</h1>
-          <p style={{ color: "var(--dust)", maxWidth: "62ch", margin: 0 }}>
-            {snap.partial_reason ||
-              "This snapshot did not produce parsed source components or dependency relationships."}
-          </p>
-          <div>
-            <Link href="/" className="ca-btn ca-btn-secondary">
-              Try another repository
-            </Link>
-          </div>
+        <div className="ca-container" style={{ paddingBlock: "48px" }}>
+          <StateNotice
+            variant="empty"
+            title="No parseable source components found"
+            description={
+              snap.partial_reason ||
+              "This snapshot did not produce parsed source components or dependency relationships."
+            }
+            action={
+              <Link href="/" className="ca-btn ca-btn-secondary" style={{ marginTop: "6px" }}>
+                Try another repository
+              </Link>
+            }
+          />
         </div>
       </RepoShell>
     );

@@ -1,12 +1,13 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 
 import { MarketingFooter, MarketingNav } from "@/components/marketing/MarketingChrome";
 import { DescentLink } from "@/components/motion/DescentLink";
 import { VoidNebulaCanvas } from "@/components/motion/VoidNebulaCanvas";
 import { RepoInput } from "@/components/ui/RepoInput";
+import { DURATIONS, INSTANT_TRANSITION, MOTION_EASE, panelSlideVariants } from "@/lib/motion";
 
 // These snapshots are included in the locally indexed demo bundle.
 const DEMO_REPOS = [
@@ -16,6 +17,7 @@ const DEMO_REPOS = [
 
 export default function MarketingLanding() {
   const [demoIndex, setDemoIndex] = useState(0);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -45,7 +47,14 @@ export default function MarketingLanding() {
       >
         <VoidNebulaCanvas />
 
-        <div className="ca-container" style={{ position: "relative", zIndex: 1 }}>
+        <motion.div
+          className="ca-container"
+          variants={panelSlideVariants}
+          initial={reducedMotion ? false : "initial"}
+          animate="animate"
+          transition={reducedMotion ? INSTANT_TRANSITION : undefined}
+          style={{ position: "relative", zIndex: 1 }}
+        >
           <h1 className="display-l" style={{ maxWidth: "16ch" }}>
             See how any codebase connects.
           </h1>
@@ -78,10 +87,14 @@ export default function MarketingLanding() {
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={`${activeDemo.owner}/${activeDemo.repo}`}
-                  initial={{ opacity: 0, y: 12 }}
+                  initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                  exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
+                  transition={
+                    reducedMotion
+                      ? INSTANT_TRANSITION
+                      : { duration: DURATIONS.normal, ease: MOTION_EASE }
+                  }
                   style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}
                 >
                   <DescentLink
@@ -99,7 +112,7 @@ export default function MarketingLanding() {
               </AnimatePresence>
             </div>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       <MarketingFooter />

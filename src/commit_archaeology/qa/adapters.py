@@ -3,9 +3,28 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
+from urllib.parse import quote
 
 import httpx
+
+
+def _post_json(url: str, *, headers: dict[str, str], payload: dict[str, Any], provider: str) -> dict[str, Any]:
+    try:
+        with httpx.Client(timeout=30.0, follow_redirects=False, trust_env=False) as client:
+            resp = client.post(url, headers=headers, json=payload)
+            if 300 <= resp.status_code < 400:
+                raise RuntimeError(f"{provider} request failed: redirect rejected ({resp.status_code})")
+            resp.raise_for_status()
+            data = resp.json()
+            if not isinstance(data, dict):
+                raise RuntimeError(f"{provider} request failed: invalid response payload")
+            return data
+    except httpx.HTTPError as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status is not None:
+            raise RuntimeError(f"{provider} request failed with status {status}") from None
+        raise RuntimeError(f"{provider} request failed ({type(exc).__name__})") from None
 
 
 @dataclass(frozen=True)
@@ -55,10 +74,10 @@ class OpenAIAdapter:
         self._model = model
 
     def generate(self, system_prompt: str, user_prompt: str) -> AdapterResponse:
-        resp = httpx.post(
+        data = _post_json(
             "https://api.openai.com/v1/chat/completions",
             headers={"Authorization": f"Bearer {self._api_key}"},
-            json={
+            payload={
                 "model": self._model,
                 "temperature": 0.1,
                 "messages": [
@@ -66,10 +85,8 @@ class OpenAIAdapter:
                     {"role": "user", "content": user_prompt},
                 ],
             },
-            timeout=30.0,
+            provider=self.name,
         )
-        resp.raise_for_status()
-        data = resp.json()
         text = str(data["choices"][0]["message"]["content"])
         usage = data.get("usage", {})
         return AdapterResponse(
@@ -88,23 +105,21 @@ class AnthropicAdapter:
         self._model = model
 
     def generate(self, system_prompt: str, user_prompt: str) -> AdapterResponse:
-        resp = httpx.post(
+        data = _post_json(
             "https://api.anthropic.com/v1/messages",
             headers={
                 "x-api-key": self._api_key,
                 "anthropic-version": "2023-06-01",
             },
-            json={
+            payload={
                 "model": self._model,
                 "max_tokens": 900,
                 "temperature": 0.1,
                 "system": system_prompt,
                 "messages": [{"role": "user", "content": user_prompt}],
             },
-            timeout=30.0,
+            provider=self.name,
         )
-        resp.raise_for_status()
-        data = resp.json()
         blocks = data.get("content", [])
         text = "".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
         usage = data.get("usage", {})
@@ -124,18 +139,17 @@ class GeminiAdapter:
         self._model = model
 
     def generate(self, system_prompt: str, user_prompt: str) -> AdapterResponse:
-        resp = httpx.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:generateContent",
+        safe_model = quote(self._model, safe=".-_:")
+        data = _post_json(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{safe_model}:generateContent",
             headers={"x-goog-api-key": self._api_key},
-            json={
+            payload={
                 "systemInstruction": {"parts": [{"text": system_prompt}]},
                 "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
                 "generationConfig": {"temperature": 0.1},
             },
-            timeout=30.0,
+            provider=self.name,
         )
-        resp.raise_for_status()
-        data = resp.json()
         cands = data.get("candidates", [])
         parts = cands[0].get("content", {}).get("parts", []) if cands else []
         text = "".join(str(p.get("text", "")) for p in parts)

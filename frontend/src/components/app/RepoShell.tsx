@@ -1,10 +1,11 @@
 "use client";
 
-import { GitBranch, Info, Search } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, GitBranch, Info, Search, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { CommandPalette } from "@/components/app/CommandPalette";
+import { Badge, Button } from "@/components/ui/primitives";
 
 interface RepoShellProps {
   owner: string;
@@ -37,20 +38,22 @@ export function RepoShell({
   }, []);
 
   const isReady = status === "ready";
-  const statusColor = isReady
-    ? "var(--verdigris)"
-    : status === "partial"
-    ? "var(--ochre)"
-    : status === "failed"
-    ? "var(--madder)"
-    : "var(--dust)";
+  const isPartial = status === "partial";
+  const isFailed = status === "failed";
+  const badgeTone = isReady
+    ? "success"
+    : isPartial
+    ? "history"
+    : isFailed
+    ? "danger"
+    : "neutral";
   const statusLabel = isReady ? "Indexed" : status || "Indexing";
 
   return (
     <div style={{ minHeight: "100vh", background: "var(--soil-0)", color: "var(--bone)" }}>
       <header
         style={{
-          borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+          borderBottom: "1px solid var(--line)",
           background: "var(--soil-1)",
           position: "sticky",
           top: 0,
@@ -88,8 +91,8 @@ export function RepoShell({
                   width: "24px",
                   height: "24px",
                   borderRadius: "6px",
-                  background: "rgba(139, 92, 246, 0.16)",
-                  border: "1px solid rgba(167, 139, 250, 0.35)",
+                  background: "var(--accent-graph-soft)",
+                  border: "1px solid var(--accent-graph-border)",
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -104,7 +107,7 @@ export function RepoShell({
               <span>Commit Archaeology</span>
             </Link>
 
-            <span style={{ color: "rgba(255, 255, 255, 0.16)" }}>|</span>
+            <span style={{ color: "var(--line-strong)" }}>|</span>
 
             <Link
               href={`/r/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`}
@@ -131,9 +134,9 @@ export function RepoShell({
                   fontSize: "0.78rem",
                   color: "var(--dust)",
                   padding: "3px 8px",
-                  borderRadius: "6px",
-                  background: "rgba(255, 255, 255, 0.04)",
-                  border: "1px solid rgba(255, 255, 255, 0.07)",
+                  borderRadius: "var(--radius-control)",
+                  background: "var(--surface-elevated)",
+                  border: "1px solid var(--line)",
                 }}
               >
                 <GitBranch size={12} strokeWidth={1.75} aria-hidden="true" />
@@ -145,32 +148,18 @@ export function RepoShell({
 
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             {status ? (
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  fontSize: "0.78rem",
-                  fontWeight: 500,
-                  color: statusColor,
-                  padding: "4px 10px",
-                  background: isReady ? "rgba(74, 222, 128, 0.08)" : "rgba(255, 255, 255, 0.04)",
-                  border: `1px solid ${isReady ? "rgba(74, 222, 128, 0.22)" : "rgba(255, 255, 255, 0.08)"}`,
-                  borderRadius: "999px",
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: "6px",
-                    height: "6px",
-                    borderRadius: "999px",
-                    background: statusColor,
-                    boxShadow: isReady ? "0 0 8px rgba(74, 222, 128, 0.7)" : undefined,
-                  }}
-                />
+              <Badge tone={badgeTone}>
+                {isReady ? (
+                  <CheckCircle2 size={12} strokeWidth={2} aria-hidden="true" />
+                ) : isPartial ? (
+                  <AlertTriangle size={12} strokeWidth={2} aria-hidden="true" />
+                ) : isFailed ? (
+                  <XCircle size={12} strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <Clock size={12} strokeWidth={2} aria-hidden="true" />
+                )}
                 <span>{statusLabel}</span>
-              </span>
+              </Badge>
             ) : null}
 
             <button
@@ -183,9 +172,9 @@ export function RepoShell({
                 gap: "8px",
                 minHeight: "34px",
                 padding: "5px 12px",
-                background: "rgba(255, 255, 255, 0.04)",
-                border: "1px solid rgba(255, 255, 255, 0.09)",
-                borderRadius: "8px",
+                background: "var(--surface-elevated)",
+                border: "1px solid var(--line-strong)",
+                borderRadius: "var(--radius-control)",
                 color: "var(--dust)",
                 fontSize: "0.8125rem",
                 cursor: "pointer",
@@ -200,8 +189,9 @@ export function RepoShell({
                   fontSize: "0.7rem",
                   marginLeft: "10px",
                   padding: "1px 5px",
-                  borderRadius: "4px",
-                  background: "rgba(255, 255, 255, 0.05)",
+                  borderRadius: "var(--radius-data)",
+                  background: "var(--soil-1)",
+                  border: "1px solid var(--line)",
                 }}
               >
                 Ctrl K
@@ -209,14 +199,57 @@ export function RepoShell({
             </button>
 
             <details style={{ position: "relative" }}>
-              <summary aria-label="Analysis scope and snapshot details" style={{ cursor: "pointer", listStyle: "none", display: "flex", padding: "8px", color: "var(--dust)" }}>
+              <summary
+                aria-label="Analysis scope and snapshot details"
+                style={{
+                  cursor: "pointer",
+                  listStyle: "none",
+                  display: "flex",
+                  padding: "8px",
+                  color: "var(--dust)",
+                }}
+              >
                 <Info size={16} strokeWidth={1.6} />
               </summary>
-              <div style={{ position: "absolute", right: 0, top: "100%", width: "min(300px, 80vw)", padding: "16px", background: "var(--soil-1)", border: "1px solid var(--line-strong)", borderRadius: "10px", zIndex: 50, color: "var(--dust)", fontSize: "0.85rem" }}>
+              <div
+                style={{
+                  position: "absolute",
+                  right: 0,
+                  top: "100%",
+                  width: "min(300px, 80vw)",
+                  padding: "16px",
+                  background: "var(--surface-overlay)",
+                  border: "1px solid var(--line-strong)",
+                  borderRadius: "var(--radius-sheet)",
+                  zIndex: 50,
+                  color: "var(--dust)",
+                  fontSize: "0.85rem",
+                  display: "grid",
+                  gap: "10px",
+                }}
+              >
                 <strong style={{ color: "var(--bone)" }}>Analysis scope</strong>
-                <p>The map shows statically detected code relationships. Runtime wiring may be unresolved.</p>
-                {commitSha && <p>Snapshot <code style={{ overflowWrap: "anywhere" }}>{commitSha}</code> <button type="button" onClick={() => navigator.clipboard?.writeText(commitSha)}>Copy</button></p>}
-                <Link href="/limits" style={{ color: "var(--verdigris)" }}>Read the full limits</Link>
+                <p style={{ margin: 0 }}>
+                  The map shows statically detected code relationships. Runtime wiring may be unresolved.
+                </p>
+                {commitSha ? (
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <span>Snapshot</span>
+                    <code className="mono" style={{ overflowWrap: "anywhere", color: "var(--bone)" }}>
+                      {commitSha}
+                    </code>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => navigator.clipboard?.writeText(commitSha)}
+                    >
+                      Copy
+                    </Button>
+                  </div>
+                ) : null}
+                <Link href="/limits" style={{ color: "var(--verdigris)" }}>
+                  Read the full limits
+                </Link>
               </div>
             </details>
           </div>

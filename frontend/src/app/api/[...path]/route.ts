@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import demoDataRaw from "@/data/demo_data.json";
-import { buildRepositoryIntroduction } from "@/lib/repoIntroduction";
+import { buildRepositoryIntroduction, stripUnsafeHtml } from "@/lib/repoIntroduction";
 
 type DemoBundle = Record<string, any>;
 const DEMO_DATA = demoDataRaw as DemoBundle;
@@ -8,15 +8,33 @@ const DEMO_DATA = demoDataRaw as DemoBundle;
 const API_ORIGIN = process.env.API_ORIGIN || "";
 
 const LIVE_CACHE = new Map<string, any>();
-function safeRepositoryPath(path: string): boolean {
+function isUnsafeRepoPath(path: string): boolean {
+  if (!path || path.startsWith("/") || /[\\\x00-\x1f\x7f]/.test(path)) return true;
   const parts = path.split("/");
-  const name = parts[parts.length - 1].toLowerCase();
-  return Boolean(path) && !/[\\\x00-\x1f\x7f]/.test(path) &&
-    parts.every(p => p !== "" && p !== "." && p !== "..") &&
-    !parts.some(p => [".git", "node_modules", ".aws", ".ssh"].includes(p.toLowerCase())) &&
-    ![".env", ".envrc", ".npmrc", ".pypirc", ".netrc", "credentials.json", "secrets.json"].includes(name) &&
-    !name.startsWith(".env.") && !/^id_(rsa|ed25519|ecdsa|dsa)/.test(name) &&
-    !/\.(pem|key|p12|pfx|jks|keystore)$/.test(name);
+  return parts.some((p) => p === "" || p === "." || p === "..");
+}
+
+function isSecretPath(path: string): boolean {
+  const lowerPath = path.toLowerCase();
+  const parts = lowerPath.split("/");
+  const name = parts[parts.length - 1] || "";
+  if (parts.some((p) => [".git", ".aws", ".ssh"].includes(p))) return true;
+  if (lowerPath === ".docker/config.json" || lowerPath.endsWith("/.docker/config.json")) return true;
+  if (
+    [".env", ".envrc", ".npmrc", ".pypirc", ".netrc", ".htpasswd", "credentials.json", "secrets.json"].includes(name) ||
+    name.startsWith(".env.") ||
+    /^id_(rsa|ed25519|ecdsa|dsa)/.test(name) ||
+    /\.(pem|key|p12|pfx|jks|keystore)$/.test(name)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function safeRepositoryPath(path: string): boolean {
+  if (isUnsafeRepoPath(path) || isSecretPath(path)) return false;
+  const parts = path.toLowerCase().split("/");
+  return !parts.some((p) => p === "node_modules");
 }
 
 async function githubFetch(url: string, options: RequestInit = {}): Promise<Response> {
@@ -46,10 +64,25 @@ async function readLimitedText(response: Response, maxBytes: number): Promise<st
   }
 }
 
-function rawRepositoryUrl(owner: string, repo: string, sha: string, path: string): string {
-  if (!/^[A-Za-z0-9._-]+$/.test(owner) || !/^[A-Za-z0-9._-]+$/.test(repo) ||
-      !/^[a-f0-9]{40}$/i.test(sha) || !safeRepositoryPath(path)) throw new Error("Invalid repository path");
-  return "https://raw.githubusercontent.com/" + [owner, repo, sha, ...path.split("/")].map(encodeURIComponent).join("/");
+function rawRepositoryUrl(owner: string, repo: string, branchOrSha: string, path: string): string {
+  if (
+    !owner ||
+    !repo ||
+    owner === "." ||
+    owner === ".." ||
+    repo === "." ||
+    repo === ".." ||
+    !/^[A-Za-z0-9._-]+$/.test(owner) ||
+    !/^[A-Za-z0-9._-]+$/.test(repo) ||
+    !branchOrSha ||
+    branchOrSha === "." ||
+    branchOrSha === ".." ||
+    /[\\/?#%\x00-\x1f\x7f]/.test(branchOrSha) ||
+    !safeRepositoryPath(path)
+  ) {
+    throw new Error("Invalid repository path");
+  }
+  return "https://raw.githubusercontent.com/" + [owner, repo, branchOrSha, ...path.split("/")].map(encodeURIComponent).join("/");
 }
 
 const REMOVAL_LOG: Array<{ request_id: string; canonical_name: string; reason: string }> = [];
@@ -64,7 +97,7 @@ function errJson(status: number, code: string, message: string, hint: string) {
 
 function parseGitHubUrl(raw: string): { owner: string; repo: string; canonical: string } | { code: string; message: string; hint: string } {
   const trimmed = raw.trim();
-  if (!trimmed || /\s/.test(trimmed)) {
+  if (!trimmed || /[\s\x00-\x1f\x7f]/.test(trimmed) || trimmed.includes("\\") || trimmed.includes("%")) {
     return {
       code: "invalid_url",
       message: "That isn’t a GitHub repository address. Use the form github.com/owner/repo.",
@@ -81,6 +114,13 @@ function parseGitHubUrl(raw: string): { owner: string; repo: string; canonical: 
       candidate = `https://${candidate}`;
     }
   }
+  if (candidate.includes("\\") || candidate.includes("%") || candidate.includes("?") || candidate.includes("#") || candidate.includes("@")) {
+    return {
+      code: "invalid_url",
+      message: "That isn’t a GitHub repository address. Use the form github.com/owner/repo.",
+      hint: "Only HTTPS URLs on github.com without credentials, queries, or fragments are accepted.",
+    };
+  }
   let parsed: URL;
   try {
     parsed = new URL(candidate);
@@ -91,7 +131,7 @@ function parseGitHubUrl(raw: string): { owner: string; repo: string; canonical: 
       hint: "Provide a URL such as https://github.com/owner/repo.",
     };
   }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
     return {
       code: "invalid_url",
       message: "That isn’t a GitHub repository address. Use the form github.com/owner/repo.",
@@ -105,8 +145,9 @@ function parseGitHubUrl(raw: string): { owner: string; repo: string; canonical: 
       hint: "Use a repository hosted on https://github.com.",
     };
   }
-  const parts = parsed.pathname.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
-  if (parts.length !== 2) {
+  const trimmedPath = parsed.pathname.replace(/^\/+|\/+$/g, "");
+  const parts = trimmedPath ? trimmedPath.split("/") : [];
+  if (parts.length !== 2 || parts.some((p) => !p)) {
     return {
       code: "invalid_url",
       message: "That isn’t a GitHub repository address. Use the form github.com/owner/repo.",
@@ -114,8 +155,18 @@ function parseGitHubUrl(raw: string): { owner: string; repo: string; canonical: 
     };
   }
   const owner = parts[0];
-  const repo = parts[1].replace(/\.git$/, "");
-  if (!/^[A-Za-z0-9._-]+$/.test(owner) || !/^[A-Za-z0-9._-]+$/.test(repo)) {
+  const rawRepo = parts[1];
+  const repo = rawRepo.replace(/\.git$/, "");
+  if (
+    owner === "." ||
+    owner === ".." ||
+    rawRepo === "." ||
+    rawRepo === ".." ||
+    repo === "." ||
+    repo === ".." ||
+    !/^[A-Za-z0-9._-]+$/.test(owner) ||
+    !/^[A-Za-z0-9._-]+$/.test(repo)
+  ) {
     return {
       code: "invalid_url",
       message: "That isn’t a GitHub repository address. Use the form github.com/owner/repo.",
@@ -125,8 +176,18 @@ function parseGitHubUrl(raw: string): { owner: string; repo: string; canonical: 
   return { owner, repo, canonical: `github.com/${owner}/${repo}` };
 }
 
+function safeDecodeURIComponent(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 function findDemoKey(identifier: string): string | null {
-  const decoded = decodeURIComponent(identifier).replace(/^github\.com\//i, "");
+  const decodedRaw = safeDecodeURIComponent(identifier);
+  if (decodedRaw === null) return null;
+  const decoded = decodedRaw.replace(/^github\.com\//i, "");
   for (const k of Object.keys(DEMO_DATA)) {
     if (k.toLowerCase() === decoded.toLowerCase()) return k;
     if (DEMO_DATA[k]?.detail?.repository?.id === decoded) return k;
@@ -524,7 +585,9 @@ async function fetchLiveGitHubFallback(owner: string, repo: string) {
 async function resolveBundle(identifier: string) {
   const demoKey = findDemoKey(identifier);
   if (demoKey) return DEMO_DATA[demoKey];
-  const decoded = decodeURIComponent(identifier).replace(/^github\.com\//i, "");
+  const decodedRaw = safeDecodeURIComponent(identifier);
+  if (decodedRaw === null) return null;
+  const decoded = decodedRaw.replace(/^github\.com\//i, "");
   const parts = decoded.split("/").filter(Boolean);
   if (parts.length === 2) {
     const live = await fetchLiveGitHubFallback(parts[0], parts[1]);
@@ -539,6 +602,9 @@ async function tryProxy(
   rawBody: string | undefined
 ): Promise<NextResponse | null> {
   if (!API_ORIGIN) return null;
+  if (subPath.includes("..") || subPath.includes("\\")) {
+    return errJson(400, "invalid_path", "Invalid API path.", "Provide a valid API endpoint.");
+  }
   const url = `${API_ORIGIN.replace(/\/$/, "")}/api/${subPath}${req.nextUrl.search}`;
   try {
     const res = await fetch(url, {
@@ -548,13 +614,14 @@ async function tryProxy(
         "X-Request-ID": req.headers.get("x-request-id") || crypto.randomUUID(),
       },
       body: rawBody,
+      redirect: "manual",
     });
     const text = await res.text();
     return new NextResponse(text, {
       status: res.status,
       headers: {
         "Content-Type": res.headers.get("content-type") || "application/json",
-        "X-Request-ID": res.headers.get("x-request-id") || crypto.randomUUID(),
+        "X-Request-ID": res.headers.get("x-request-id") || req.headers.get("x-request-id") || crypto.randomUUID(),
       },
     });
   } catch {
@@ -727,8 +794,11 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
 
     if (action === "files" && path[path.length - 1] === "content") {
       const fpath = req.nextUrl.searchParams.get("path") || "";
+      if (!safeRepositoryPath(fpath)) {
+        return errJson(400, "invalid_path", "File path is not permitted.", "Choose a safe repository source file path.");
+      }
       const fileObj = bundle.tree.find((f: any) => f.path === fpath);
-      if (!fileObj) {
+      if (!fileObj || fileObj.excluded_reason === "secret_file" || fileObj.excluded_reason === "unsafe_path") {
         return errJson(404, "snapshot_not_found", `File "${fpath}" not found.`, "Choose a file from tree.");
       }
       let content: string | null = bundle.file_contents?.[fpath] ?? null;
@@ -914,10 +984,11 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
 
       const fetchRawFile = async (filePath: string): Promise<string | null> => {
         try {
+          if (!safeRepositoryPath(filePath)) return null;
           const url = rawRepositoryUrl(repoOwner, repoName, sha, filePath);
           const resp = await githubFetch(url, { signal: AbortSignal.timeout(4000) });
           if (!resp.ok) return null;
-          return (await resp.text()).slice(0, 60_000);
+          return await readLimitedText(resp, 60_000);
         } catch {
           return null;
         }
@@ -962,6 +1033,77 @@ async function handleRequest(req: NextRequest, context: { params: Promise<{ path
           entryPoints,
         })
       );
+    }
+
+    if (action === "readme") {
+      const repoOwner = bundle.detail.repository.owner;
+      const repoName = bundle.detail.repository.name;
+      const sha = bundle.detail.snapshot.commit_sha;
+      const repoUrl = String(
+        bundle.detail.repository.url || `https://github.com/${repoOwner}/${repoName}`
+      ).replace(/\/+$/, "");
+      const tree = (bundle.tree || []) as any[];
+      const readmeCandidates = ["readme.md", "readme.markdown", "readme.rst", "readme.txt", "readme"];
+      const readmeMaxChars = 100_000;
+
+      let readmeEntry: any = null;
+      let bestRank = readmeCandidates.length + 1;
+      for (const t of tree) {
+        const p = String(t.path || "");
+        const lower = p.toLowerCase();
+        if (p.includes("/") || p.includes("\\") || !safeRepositoryPath(p)) continue;
+        if (t.is_binary || t.excluded_reason) continue;
+        const rank = readmeCandidates.indexOf(lower);
+        if (rank !== -1 && rank < bestRank) {
+          bestRank = rank;
+          readmeEntry = t;
+        }
+      }
+
+      const readmePath: string | null = readmeEntry ? String(readmeEntry.path) : null;
+      let rawContent: string | null =
+        readmePath !== null
+          ? bundle.readme_text ?? bundle.file_contents?.[readmePath] ?? null
+          : null;
+      let truncated = false;
+
+      if (rawContent === null && readmePath) {
+        try {
+          const url = rawRepositoryUrl(repoOwner, repoName, sha, readmePath);
+          const resp = await githubFetch(url, { signal: AbortSignal.timeout(5000) });
+          if (resp.ok) {
+            rawContent = await readLimitedText(resp, 1_000_000);
+          }
+        } catch {
+          rawContent = null;
+        }
+      }
+
+      if (!readmePath || !rawContent || !rawContent.trim()) {
+        return NextResponse.json({
+          repository_name: `${repoOwner}/${repoName}`,
+          commit_sha: sha,
+          readme_path: null,
+          content: null,
+          source_url: null,
+          truncated: false,
+        });
+      }
+
+      if (rawContent.length > readmeMaxChars) {
+        truncated = true;
+        rawContent = rawContent.slice(0, readmeMaxChars);
+      }
+
+      const cleanedContent = stripUnsafeHtml(rawContent);
+      return NextResponse.json({
+        repository_name: `${repoOwner}/${repoName}`,
+        commit_sha: sha,
+        readme_path: readmePath,
+        content: cleanedContent,
+        source_url: `${repoUrl}/blob/${sha}/${readmePath}`,
+        truncated,
+      });
     }
 
     if (action === "commits") {

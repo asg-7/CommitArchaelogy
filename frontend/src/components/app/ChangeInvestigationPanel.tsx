@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowLeft, AlertTriangle, Info, Loader2, Package, ShieldAlert, TestTube2, X } from "lucide-react";
+import { ArrowLeft, Info, Package, ShieldAlert, TestTube2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { EvidenceList } from "@/components/app/EvidenceList";
+import { Badge, Button, StateNotice, type BadgeTone } from "@/components/ui/primitives";
 import {
   apiFetch,
   type ArchitectureComponent,
@@ -32,30 +33,22 @@ interface ChangeInvestigationPanelProps {
   onFocusPath?: (filePath: string) => void;
 }
 
-const DEP_VERDICT_META: Record<string, { label: string; color: string; bg: string; border: string }> = {
+const DEP_VERDICT_META: Record<string, { label: string; tone: BadgeTone }> = {
   KNOWN_LANDMINE: {
     label: "Known landmine",
-    color: "#FCA5A5",
-    bg: "rgba(229, 72, 77, 0.14)",
-    border: "rgba(229, 72, 77, 0.35)",
+    tone: "danger",
   },
   RISKY: {
     label: "Risky",
-    color: "#FBBF24",
-    bg: "rgba(251, 191, 36, 0.12)",
-    border: "rgba(251, 191, 36, 0.32)",
+    tone: "history",
   },
   SAFE_TO_TRY: {
     label: "No prior incidents",
-    color: "#6FB8A4",
-    bg: "rgba(111, 184, 164, 0.12)",
-    border: "rgba(111, 184, 164, 0.3)",
+    tone: "success",
   },
   INSUFFICIENT_HISTORY: {
     label: "Not enough upgrade history",
-    color: "#A1A1AA",
-    bg: "rgba(161, 161, 170, 0.1)",
-    border: "rgba(161, 161, 170, 0.24)",
+    tone: "neutral",
   },
 };
 
@@ -202,37 +195,33 @@ export function ChangeInvestigationPanel({
     <div style={{ display: "grid", gap: "14px" }}>
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => {
             onHighlight(null);
             onBack();
           }}
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "5px",
-            background: "transparent",
-            border: 0,
-            color: "#A1A0B0",
+            padding: "4px 6px",
+            minHeight: "28px",
             fontSize: "0.75rem",
-            cursor: "pointer",
-            padding: 0,
+            color: "var(--dust)",
           }}
         >
           <ArrowLeft size={13} strokeWidth={1.8} />
           <span>Back to {component.file_name}</span>
-        </button>
-        <span className="mono" style={{ fontSize: "0.66rem", color: "#7D7C8E" }}>
+        </Button>
+        <span className="mono" style={{ fontSize: "0.66rem", color: "var(--silt)" }}>
           @{snapshotSha.slice(0, 7)}
         </span>
       </div>
 
       <div>
-        <h4 style={{ margin: 0, fontSize: "0.92rem", fontWeight: 600, color: "#F3F2F7" }}>
+        <h4 style={{ margin: 0, fontSize: "0.92rem", fontWeight: 600, color: "var(--bone)" }}>
           What happens if I change this?
         </h4>
-        <p style={{ margin: "2px 0 0", fontSize: "0.72rem", color: "#8E8D9E" }}>
+        <p style={{ margin: "2px 0 0", fontSize: "0.72rem", color: "var(--silt)" }}>
           Static dependents, tests, and prior history for <span className="mono">{component.file_name}</span>.
         </p>
       </div>
@@ -246,9 +235,9 @@ export function ChangeInvestigationPanel({
           gridTemplateColumns: "repeat(3, 1fr)",
           gap: "4px",
           padding: "3px",
-          borderRadius: "7px",
-          background: "rgba(255, 255, 255, 0.03)",
-          border: "1px solid rgba(255, 255, 255, 0.07)",
+          borderRadius: "var(--radius-control)",
+          background: "var(--bg-panel)",
+          border: "1px solid var(--border-hairline)",
         }}
       >
         {(
@@ -271,10 +260,10 @@ export function ChangeInvestigationPanel({
               }}
               style={{
                 padding: "5px 4px",
-                borderRadius: "5px",
-                border: 0,
-                background: active ? "rgba(139, 92, 246, 0.25)" : "transparent",
-                color: active ? "#F5F3FF" : "#9A99AA",
+                borderRadius: "var(--radius-control)",
+                border: active ? "1px solid var(--accent-graph-border)" : "1px solid transparent",
+                background: active ? "var(--accent-graph-soft)" : "transparent",
+                color: active ? "var(--bone)" : "var(--dust)",
                 fontSize: "0.72rem",
                 fontWeight: active ? 600 : 500,
                 cursor: "pointer",
@@ -296,14 +285,14 @@ export function ChangeInvestigationPanel({
             style={{
               width: "100%",
               padding: "6px 8px",
-              borderRadius: "6px",
-              background: "rgba(255, 255, 255, 0.04)",
-              border: "1px solid rgba(255, 255, 255, 0.08)",
-              color: "#E4E3EC",
+              borderRadius: "var(--radius-control)",
+              background: "var(--surface-elevated)",
+              border: "1px solid var(--border-hairline)",
+              color: "var(--bone)",
               fontSize: "0.72rem",
             }}
           />
-          <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.71rem", color: "#A1A0B0", cursor: "pointer" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.71rem", color: "var(--dust)", cursor: "pointer" }}>
             <input
               type="checkbox"
               checked={includeConnected}
@@ -320,11 +309,11 @@ export function ChangeInvestigationPanel({
             display: "flex",
             gap: "6px",
             padding: "7px 9px",
-            borderRadius: "6px",
-            background: "rgba(251, 191, 36, 0.07)",
-            border: "1px solid rgba(251, 191, 36, 0.22)",
+            borderRadius: "var(--radius-control)",
+            background: "var(--ochre-soft)",
+            border: "1px solid var(--ochre-border)",
             fontSize: "0.7rem",
-            color: "#FDE68A",
+            color: "var(--ochre)",
             lineHeight: 1.4,
           }}
         >
@@ -350,10 +339,10 @@ export function ChangeInvestigationPanel({
             style={{
               width: "100%",
               padding: "6px 8px",
-              borderRadius: "6px",
-              background: "rgba(255, 255, 255, 0.04)",
-              border: "1px solid rgba(255, 255, 255, 0.09)",
-              color: "#E4E3EC",
+              borderRadius: "var(--radius-control)",
+              background: "var(--surface-elevated)",
+              border: "1px solid var(--border-hairline)",
+              color: "var(--bone)",
               fontSize: "0.73rem",
             }}
           />
@@ -367,28 +356,29 @@ export function ChangeInvestigationPanel({
               style={{
                 flex: 1,
                 padding: "6px 8px",
-                borderRadius: "6px",
-                background: "rgba(255, 255, 255, 0.04)",
-                border: "1px solid rgba(255, 255, 255, 0.09)",
-                color: "#E4E3EC",
+                borderRadius: "var(--radius-control)",
+                background: "var(--surface-elevated)",
+                border: "1px solid var(--border-hairline)",
+                color: "var(--bone)",
                 fontSize: "0.72rem",
               }}
             />
-            <button
+            <Button
               type="submit"
+              variant="secondary"
+              size="sm"
               disabled={loading}
               style={{
+                minHeight: "30px",
                 padding: "0 10px",
-                borderRadius: "6px",
-                background: "rgba(139, 92, 246, 0.2)",
-                border: "1px solid rgba(167, 139, 250, 0.32)",
-                color: "#EDE9FE",
+                background: "var(--accent-graph-soft)",
+                borderColor: "var(--accent-graph-border)",
+                color: "var(--bone)",
                 fontSize: "0.72rem",
-                cursor: loading ? "wait" : "pointer",
               }}
             >
               Check
-            </button>
+            </Button>
           </div>
         </form>
       ) : null}
@@ -399,11 +389,11 @@ export function ChangeInvestigationPanel({
             display: "flex",
             gap: "6px",
             padding: "7px 9px",
-            borderRadius: "6px",
-            background: "rgba(251, 191, 36, 0.08)",
-            border: "1px solid rgba(251, 191, 36, 0.24)",
+            borderRadius: "var(--radius-control)",
+            background: "var(--ochre-soft)",
+            border: "1px solid var(--ochre-border)",
             fontSize: "0.7rem",
-            color: "#FCD34D",
+            color: "var(--ochre)",
             lineHeight: 1.4,
           }}
         >
@@ -413,62 +403,45 @@ export function ChangeInvestigationPanel({
       ) : null}
 
       {loading ? (
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "16px 0", color: "#9A99AA", fontSize: "0.78rem" }}>
-          <Loader2 size={14} className="animate-spin" />
-          <span>Tracing affected files…</span>
-        </div>
+        <StateNotice variant="loading" title="Tracing affected files…" style={{ padding: "14px" }} />
       ) : null}
 
       {error ? (
-        <div
-          style={{
-            display: "flex",
-            gap: "6px",
-            padding: "8px 9px",
-            borderRadius: "7px",
-            background: "rgba(229, 72, 77, 0.1)",
-            border: "1px solid rgba(229, 72, 77, 0.28)",
-            color: "#FCA5A5",
-            fontSize: "0.73rem",
-          }}
-        >
-          <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: "1px" }} />
-          <span>{error}</span>
-        </div>
+        <StateNotice
+          variant="error"
+          title="Could not run change investigation"
+          description={error}
+          style={{ padding: "12px" }}
+        />
       ) : null}
 
       {/* Impact Results */}
       {!loading && impact && (changeType === "modify" || changeType === "remove") ? (
         <div style={{ display: "grid", gap: "12px" }}>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => onHighlight(null)}
             style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "5px",
-              padding: "5px 8px",
-              borderRadius: "6px",
-              background: "rgba(255, 255, 255, 0.04)",
-              border: "1px solid rgba(255, 255, 255, 0.08)",
-              color: "#C9C8D4",
+              minHeight: "28px",
+              padding: "4px 8px",
               fontSize: "0.71rem",
-              cursor: "pointer",
+              width: "100%",
+              color: "var(--dust)",
             }}
           >
             <X size={12} />
             <span>Clear graph highlight</span>
-          </button>
+          </Button>
 
           {/* 1. Directly affected */}
           <section style={{ display: "grid", gap: "5px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               <span>1. Directly affected</span>
-              <span className="mono" style={{ color: "#C4B5FD" }}>{impact.direct_dependants.length}</span>
+              <span className="mono" style={{ color: "var(--accent-graph)" }}>{impact.direct_dependants.length}</span>
             </div>
             {impact.direct_dependants.length === 0 ? (
-              <p style={{ margin: 0, fontSize: "0.72rem", color: "#7D7C8E" }}>
+              <p style={{ margin: 0, fontSize: "0.72rem", color: "var(--silt)" }}>
                 No direct incoming static references found in indexed code.
               </p>
             ) : (
@@ -484,10 +457,10 @@ export function ChangeInvestigationPanel({
                       alignItems: "center",
                       gap: "6px",
                       padding: "6px 8px",
-                      borderRadius: "6px",
-                      background: "rgba(167, 139, 250, 0.08)",
-                      border: "1px solid rgba(167, 139, 250, 0.22)",
-                      color: "#E4E3EC",
+                      borderRadius: "var(--radius-control)",
+                      background: "var(--accent-graph-soft)",
+                      border: "1px solid var(--accent-graph-border)",
+                      color: "var(--bone)",
                       fontSize: "0.73rem",
                       textAlign: "left",
                       cursor: item.path ? "pointer" : "default",
@@ -496,7 +469,7 @@ export function ChangeInvestigationPanel({
                     <span className="mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {item.path || item.label}
                     </span>
-                    <span style={{ fontSize: "0.65rem", color: "#C4B5FD", flexShrink: 0 }}>
+                    <span style={{ fontSize: "0.65rem", color: "var(--accent-graph)", flexShrink: 0 }}>
                       {item.edge_type || "uses"}
                     </span>
                   </button>
@@ -507,12 +480,12 @@ export function ChangeInvestigationPanel({
 
           {/* 2. Potentially affected */}
           <section style={{ display: "grid", gap: "5px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               <span>2. Files that may be affected</span>
-              <span className="mono" style={{ color: "#FBBF24" }}>{impact.transitive_dependants.length}</span>
+              <span className="mono" style={{ color: "var(--ochre)" }}>{impact.transitive_dependants.length}</span>
             </div>
             {impact.transitive_dependants.length === 0 ? (
-              <p style={{ margin: 0, fontSize: "0.72rem", color: "#7D7C8E" }}>
+              <p style={{ margin: 0, fontSize: "0.72rem", color: "var(--silt)" }}>
                 {includeConnected ? "No indirect dependents found at this depth." : "Direct-only mode enabled."}
               </p>
             ) : (
@@ -528,10 +501,10 @@ export function ChangeInvestigationPanel({
                       alignItems: "center",
                       gap: "6px",
                       padding: "5px 8px",
-                      borderRadius: "6px",
-                      background: "rgba(251, 191, 36, 0.06)",
-                      border: "1px dashed rgba(251, 191, 36, 0.25)",
-                      color: "#D4D3E0",
+                      borderRadius: "var(--radius-control)",
+                      background: "var(--ochre-soft)",
+                      border: "1px dashed var(--ochre-border)",
+                      color: "var(--bone)",
                       fontSize: "0.72rem",
                       textAlign: "left",
                       cursor: item.path ? "pointer" : "default",
@@ -540,7 +513,7 @@ export function ChangeInvestigationPanel({
                     <span className="mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {item.path || item.label}
                     </span>
-                    <span style={{ fontSize: "0.64rem", color: "#FBBF24", flexShrink: 0 }}>Possible</span>
+                    <span style={{ fontSize: "0.64rem", color: "var(--ochre)", flexShrink: 0 }}>Possible</span>
                   </button>
                 ))}
               </div>
@@ -549,14 +522,14 @@ export function ChangeInvestigationPanel({
 
           {/* 3. Tests to inspect */}
           <section style={{ display: "grid", gap: "5px" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
                 <TestTube2 size={11} /> Tests to inspect
               </span>
-              <span className="mono" style={{ color: "#6FB8A4" }}>{impact.test_candidates.length}</span>
+              <span className="mono" style={{ color: "var(--verdigris)" }}>{impact.test_candidates.length}</span>
             </div>
             {impact.test_candidates.length === 0 ? (
-              <p style={{ margin: 0, fontSize: "0.72rem", color: "#7D7C8E" }}>No linked test candidates found.</p>
+              <p style={{ margin: 0, fontSize: "0.72rem", color: "var(--silt)" }}>No linked test candidates found.</p>
             ) : (
               <div style={{ display: "grid", gap: "4px" }}>
                 {impact.test_candidates.slice(0, 8).map((t, i) => (
@@ -565,11 +538,11 @@ export function ChangeInvestigationPanel({
                     className="mono"
                     style={{
                       padding: "5px 8px",
-                      borderRadius: "6px",
-                      background: "rgba(111, 184, 164, 0.08)",
-                      border: "1px solid rgba(111, 184, 164, 0.22)",
+                      borderRadius: "var(--radius-control)",
+                      background: "var(--verdigris-soft)",
+                      border: "1px solid var(--verdigris-border)",
                       fontSize: "0.71rem",
-                      color: "#D1FAE5",
+                      color: "var(--bone)",
                     }}
                   >
                     {t.path || t.label}
@@ -581,14 +554,14 @@ export function ChangeInvestigationPanel({
 
           {/* 4. Unresolved connections */}
           <section style={{ display: "grid", gap: "4px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               <span>4. Could not verify</span>
-              <span className="mono" style={{ color: "#A1A1AA" }}>{impact.unresolved_edges.length}</span>
+              <span className="mono" style={{ color: "var(--silt)" }}>{impact.unresolved_edges.length}</span>
             </div>
             {impact.unresolved_edges.length === 0 ? (
-              <p style={{ margin: 0, fontSize: "0.72rem", color: "#7D7C8E" }}>No unresolved dynamic edges flagged.</p>
+              <p style={{ margin: 0, fontSize: "0.72rem", color: "var(--silt)" }}>No unresolved dynamic edges flagged.</p>
             ) : (
-              <p style={{ margin: 0, fontSize: "0.72rem", color: "#A1A1AA" }}>
+              <p style={{ margin: 0, fontSize: "0.72rem", color: "var(--dust)" }}>
                 {impact.unresolved_edges.length} edge(s) could not be statically resolved and may still be affected at runtime.
               </p>
             )}
@@ -596,11 +569,11 @@ export function ChangeInvestigationPanel({
 
           {/* 5. What to check next */}
           {impact.suggested_manual_checks.length > 0 ? (
-            <section style={{ display: "grid", gap: "4px", paddingTop: "8px", borderTop: "1px solid rgba(255, 255, 255, 0.07)" }}>
-              <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <section style={{ display: "grid", gap: "4px", paddingTop: "8px", borderTop: "1px solid var(--border-hairline)" }}>
+              <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                 5. What to check next
               </div>
-              <ul style={{ margin: 0, paddingLeft: "16px", display: "grid", gap: "3px", fontSize: "0.71rem", color: "#C9C8D4", lineHeight: 1.4 }}>
+              <ul style={{ margin: 0, paddingLeft: "16px", display: "grid", gap: "3px", fontSize: "0.71rem", color: "var(--dust)", lineHeight: 1.4 }}>
                 {impact.suggested_manual_checks.map((chk, i) => (
                   <li key={i}>{chk}</li>
                 ))}
@@ -614,27 +587,20 @@ export function ChangeInvestigationPanel({
       {!loading && depVerdict && changeType === "upgrade" ? (
         <div style={{ display: "grid", gap: "10px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "0.73rem", color: "#E4E3EC", fontWeight: 600 }}>
-              <Package size={13} style={{ color: "#C4B5FD" }} />
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "0.73rem", color: "var(--bone)", fontWeight: 600 }}>
+              <Package size={13} style={{ color: "var(--accent-graph)" }} />
               {dependencyName.trim()}
             </span>
             {depMeta ? (
-              <span
-                style={{
-                  fontSize: "0.66rem",
-                  padding: "1px 7px",
-                  borderRadius: "4px",
-                  color: depMeta.color,
-                  background: depMeta.bg,
-                  border: `1px solid ${depMeta.border}`,
-                  fontWeight: 500,
-                }}
+              <Badge
+                tone={depMeta.tone}
+                style={{ fontSize: "0.66rem", padding: "1px 7px", fontFamily: "var(--font-sans)", fontWeight: 500 }}
               >
                 {depMeta.label}
-              </span>
+              </Badge>
             ) : null}
           </div>
-          <p style={{ margin: 0, fontSize: "0.73rem", color: "#D4D3E0", lineHeight: 1.45 }}>
+          <p style={{ margin: 0, fontSize: "0.73rem", color: "var(--dust)", lineHeight: 1.45 }}>
             {depVerdict.summary}
           </p>
           <EvidenceList
@@ -642,7 +608,7 @@ export function ChangeInvestigationPanel({
             emptyText="No qualifying historical package bumps were found in the indexed manifest commits."
           />
           {depVerdict.caveats && depVerdict.caveats.length > 0 ? (
-            <ul style={{ margin: 0, paddingLeft: "16px", display: "grid", gap: "3px", fontSize: "0.7rem", color: "#8E8D9E" }}>
+            <ul style={{ margin: 0, paddingLeft: "16px", display: "grid", gap: "3px", fontSize: "0.7rem", color: "var(--silt)" }}>
               {depVerdict.caveats.map((c, i) => (
                 <li key={i}>{c}</li>
               ))}

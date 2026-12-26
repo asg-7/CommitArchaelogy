@@ -160,7 +160,7 @@ export function OrbLoader({
             position: "absolute",
             inset: "-16px",
             borderRadius: "9999px",
-            border: "1px solid rgba(167, 139, 250, 0.35)",
+            border: "1px solid var(--accent-graph-border)",
             transform: expandingActive && !reducedMotion ? "scale(5.2)" : "scale(0.85)",
             opacity: expandingActive ? 0 : 0.25,
             transition: ringTransition,
@@ -172,7 +172,7 @@ export function OrbLoader({
             position: "absolute",
             inset: "-34px",
             borderRadius: "9999px",
-            border: "1px solid rgba(96, 165, 250, 0.22)",
+            border: "1px solid var(--edge-incoming-border)",
             transform: expandingActive && !reducedMotion ? "scale(6.8)" : "scale(0.7)",
             opacity: expandingActive ? 0 : 0.14,
             transition: ringTransition,
@@ -215,7 +215,7 @@ export function OrbLoader({
           aria-live="polite"
           style={{
             margin: 0,
-            color: "#9CA3AF",
+            color: "var(--dust)",
             fontSize: "0.9375rem",
             fontWeight: 500,
             letterSpacing: "-0.01em",
@@ -223,7 +223,7 @@ export function OrbLoader({
           }}
         >
           {label}{" "}
-          <span style={{ color: "#E5E7EB", fontFamily: "var(--font-mono)", fontSize: "0.85em" }}>
+          <span style={{ color: "var(--bone)", fontFamily: "var(--font-mono)", fontSize: "0.85em" }}>
             {owner}/{repo}
           </span>
         </p>
@@ -251,8 +251,8 @@ export function OrbLoader({
                   backgroundColor: isActive
                     ? "var(--accent-graph)"
                     : isDone
-                    ? "rgba(167, 139, 250, 0.45)"
-                    : "rgba(156, 163, 175, 0.22)",
+                    ? "var(--accent-graph-border)"
+                    : "var(--line-strong)",
                   transition: reducedMotion ? "none" : "all 280ms ease",
                 }}
               />
@@ -264,7 +264,7 @@ export function OrbLoader({
           <p
             style={{
               margin: 0,
-              color: "#6B7280",
+              color: "var(--silt)",
               fontFamily: "var(--font-mono)",
               fontSize: "0.75rem",
             }}

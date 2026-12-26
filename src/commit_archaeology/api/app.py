@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from commit_archaeology.api.errors import ApiError, api_error_handler, get_request_id
 from commit_archaeology.api.github_client import GitHubRepoMeta, fetch_github_repo_metadata
-from commit_archaeology.api.introduction import build_repository_introduction
+from commit_archaeology.api.introduction import build_repository_introduction, get_repository_readme
 from commit_archaeology.api.queries import (
     build_overview_payload,
     compute_impact_analysis,
@@ -142,7 +142,7 @@ def create_app(
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+        allow_origins=cfg.cors_origins_list,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -683,6 +683,32 @@ def create_app(
             entry_points=entry_points,
         )
 
+    @app.get("/api/repositories/by-name/{owner}/{repo}/readme")
+    def get_readme_by_name(
+        owner: str,
+        repo: str,
+        sha: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        return get_repository_readme(owner, repo, sha=sha, db_url=cfg.database_url)
+
+    @app.get("/api/repositories/{repo_id}/readme")
+    def get_readme(
+        repo_id: str,
+        sha: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        if "::" in repo_id:
+            owner, _, repo_name = repo_id.partition("::")
+            return get_repository_readme(owner, repo_name, sha=sha, db_url=cfg.database_url)
+        repo_row, _snap = resolve_repository_and_snapshot(
+            cfg.database_url, repo_id, sha=sha, require_ready=True
+        )
+        return get_repository_readme(
+            str(repo_row["owner"]),
+            str(repo_row["name"]),
+            sha=sha,
+            db_url=cfg.database_url,
+        )
+
     @app.get("/api/repositories/{repo_id}/commits")
     def get_commits(
         repo_id: str,
@@ -984,7 +1010,7 @@ def create_app(
 
     @app.post("/v1/verdicts/repo-liveness")
     @app.post("/api/verdicts/repo-liveness")
-    def repo_liveness_verdict(payload: dict[str, Any]) -> dict[str, Any]:
+    def repo_liveness_verdict(payload: dict[str, Any], request: Request) -> dict[str, Any]:
         from dataclasses import asdict
 
         from commit_archaeology.api.queries import (
@@ -993,6 +1019,9 @@ def create_app(
             query_releases,
         )
         from commit_archaeology.verdicts.liveness import LivenessEngine
+
+        client_ip = request.client.host if request.client else "unknown"
+        limiter.check(f"verdict:{client_ip}", cfg.rate_limit_ask_per_min)
 
         engine = LivenessEngine()
         # Direct payload mode (used by unit tests and offline evaluation)
@@ -1061,10 +1090,13 @@ def create_app(
 
     @app.post("/v1/verdicts/rejected-idea")
     @app.post("/api/verdicts/rejected-idea")
-    def rejected_idea_verdict(payload: dict[str, Any]) -> dict[str, Any]:
+    def rejected_idea_verdict(payload: dict[str, Any], request: Request) -> dict[str, Any]:
         from dataclasses import asdict
 
         from commit_archaeology.verdicts.rejected_idea import RejectedIdeaEngine, RejectedIdeaRequest
+
+        client_ip = request.client.host if request.client else "unknown"
+        limiter.check(f"verdict:{client_ip}", cfg.rate_limit_ask_per_min)
 
         target = payload.get("target")
         if isinstance(target, dict):
@@ -1111,11 +1143,14 @@ def create_app(
 
     @app.post("/v1/verdicts/dependency-upgrade")
     @app.post("/api/verdicts/dependency-upgrade")
-    def dependency_upgrade_verdict(payload: dict[str, Any]) -> dict[str, Any]:
+    def dependency_upgrade_verdict(payload: dict[str, Any], request: Request) -> dict[str, Any]:
         from dataclasses import asdict
         from datetime import datetime
 
         from commit_archaeology.verdicts.dependency_upgrade.engine import DependencyUpgradeEngine
+
+        client_ip = request.client.host if request.client else "unknown"
+        limiter.check(f"verdict:{client_ip}", cfg.rate_limit_ask_per_min)
 
         packages: list[str] = []
         if payload.get("dependency"):
@@ -1299,7 +1334,9 @@ def create_app(
         return {"deleted": True, "canonical_name": repo["canonical_name"]}
 
     @app.post("/api/removal-requests")
-    def request_removal(req: RemovalRequest) -> dict[str, Any]:
+    def request_removal(req: RemovalRequest, request: Request) -> dict[str, Any]:
+        client_ip = request.client.host if request.client else "unknown"
+        limiter.check(f"removal:{client_ip}", cfg.rate_limit_submit_per_min)
         rid = uuid.uuid4()
         with connect_db(cfg.database_url) as conn:
             row = conn.execute(

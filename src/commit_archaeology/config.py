@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+from typing import Any
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from commit_archaeology import PARSER_VERSION
@@ -24,6 +28,7 @@ class Settings(BaseSettings):
     llm_model: str = ""
     llm_api_key: str = ""
     admin_token: str = ""
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     rate_limit_submit_per_min: int = 15
     rate_limit_ask_per_min: int = 30
     max_parsed_files: int = MAX_PARSED_FILES
@@ -31,6 +36,31 @@ class Settings(BaseSettings):
     max_file_bytes: int = MAX_FILE_BYTES
     max_commits: int = MAX_COMMITS
     stage_timeout_sec: int = STAGE_TIMEOUT_SEC
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _coerce_cors_origins(cls, value: Any) -> str:
+        if isinstance(value, (list, tuple, set)):
+            return ",".join(str(item).strip() for item in value if str(item).strip())
+        return str(value) if value is not None else ""
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        raw = self.cors_origins.strip()
+        if not raw:
+            return []
+        if raw.startswith("["):
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, list):
+                    return [
+                        str(origin).strip()
+                        for origin in parsed
+                        if str(origin).strip() and str(origin).strip() != "*"
+                    ]
+            except ValueError:
+                pass
+        return [origin.strip() for origin in raw.split(",") if origin.strip() and origin.strip() != "*"]
 
 
 def get_settings() -> Settings:

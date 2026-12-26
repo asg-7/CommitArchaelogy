@@ -52,7 +52,7 @@ export function GraphView({
   compact = false,
 }: GraphViewProps) {
   const [viewMode, setViewMode] = useState<"graph" | "table">("graph");
-  const [selectedEdge, setSelectedEdge] = useState<EdgeItem | null>(edges[0] || null);
+  const [selectedEdge, setSelectedEdge] = useState<EdgeItem | null>(null);
   const [selectedNode, setSelectedNode] = useState<GraphNodeItem | null>(
     nodes.find((n) => n.id === centerNodeId) || nodes[0] || null
   );
@@ -83,7 +83,7 @@ export function GraphView({
   }, []);
 
   useEffect(() => {
-    setSelectedEdge(edges[0] || null);
+    setSelectedEdge(null);
     setSelectedNode(nodes.find((n) => n.id === centerNodeId) || nodes[0] || null);
     setCamera({ x: 0, y: 0, scale: 1 });
   }, [edges, nodes, centerNodeId]);
@@ -412,9 +412,9 @@ export function GraphView({
             data-cursor-region="true"
             data-cursor="Expand neighbours"
             style={{
-              border: "1px solid rgba(255, 255, 255, 0.08)",
+              border: "1px solid var(--border-hairline)",
               background:
-                "radial-gradient(circle at 50% 45%, rgba(167, 139, 250, 0.11) 0%, rgba(17, 24, 39, 0.08) 44%, var(--soil-0) 78%)",
+                "radial-gradient(circle at 50% 45%, var(--soil-2) 0%, var(--soil-1) 44%, var(--soil-0) 78%)",
               borderRadius: "10px",
               overflow: "hidden",
             }}
@@ -531,7 +531,7 @@ export function GraphView({
 
                 const pulseColor =
                   e.resolution_status === "heuristic"
-                    ? "#FBBF24"
+                    ? "var(--ochre)"
                     : isIncoming
                     ? "var(--edge-incoming)"
                     : isOutgoing
@@ -539,7 +539,7 @@ export function GraphView({
                     : "var(--accent-graph)";
                 const baseStroke =
                   e.resolution_status === "unresolved"
-                    ? "#E5484D"
+                    ? "var(--madder)"
                     : isSel || isHoveredEdge
                     ? pulseColor
                     : "var(--edge-idle)";
@@ -593,7 +593,7 @@ export function GraphView({
                         cy={ay}
                         r={4}
                         fill="var(--soil-0)"
-                        stroke="#E5484D"
+                        stroke="var(--madder)"
                         strokeWidth={1.5}
                       />
                     ) : (
@@ -618,19 +618,19 @@ export function GraphView({
                 const isDimmedNode = hoveredNeighbors !== null && !hoveredNeighbors.has(n.id);
                 const fill =
                   n.node_type === "unresolved"
-                    ? "#181216"
+                    ? "var(--soil-1)"
                     : isCenter
-                    ? "#1D182B"
-                    : "#13121A";
+                    ? "var(--soil-2)"
+                    : "var(--soil-1)";
                 const stroke = isCenter
                   ? "var(--accent-graph)"
                   : isSel
                   ? "var(--edge-outgoing)"
                   : n.node_type === "unresolved"
-                  ? "#E5484D"
+                  ? "var(--madder)"
                   : isHovered
                   ? "var(--edge-incoming)"
-                  : "#7C6FA6";
+                  : "var(--silt)";
                 const shortLabel =
                   n.label.includes("/") ? n.label.split("/").slice(-2).join("/") : n.label;
 
@@ -670,7 +670,7 @@ export function GraphView({
                     {isCenter || isSel || isHovered ? (
                       <circle
                         r={n.r + 7}
-                        fill={isCenter ? "rgba(167, 139, 250, 0.22)" : "rgba(96, 165, 250, 0.18)"}
+                        fill={isCenter ? "var(--accent-graph-soft)" : "var(--edge-incoming-soft)"}
                         filter="url(#ca-gv-node-glow)"
                       />
                     ) : null}
@@ -707,14 +707,14 @@ export function GraphView({
                         <circle
                           r={12}
                           fill={fill}
-                          stroke="#E5484D"
+                          stroke="var(--madder)"
                           strokeWidth={1.5}
                           strokeDasharray="2 3"
                         />
                         <text
                           y={4}
                           textAnchor="middle"
-                          fill="#E5484D"
+                          fill="var(--madder)"
                           fontSize="11"
                           fontFamily="monospace"
                         >
@@ -737,7 +737,7 @@ export function GraphView({
                     <text
                       y={26}
                       textAnchor="middle"
-                      fill={isCenter ? "#F5F3FF" : "#C9C8D4"}
+                      fill={isCenter ? "var(--bone)" : "var(--dust)"}
                       fontSize="10.5"
                       fontFamily="var(--font-mono)"
                     >

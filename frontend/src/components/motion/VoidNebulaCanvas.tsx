@@ -53,6 +53,11 @@ export function VoidNebulaCanvas() {
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
 
+    const boneHex = getComputedStyle(document.documentElement).getPropertyValue("--bone").trim();
+    const boneRgb = /^#[0-9a-f]{6}$/i.test(boneHex)
+      ? `${parseInt(boneHex.slice(1, 3), 16)}, ${parseInt(boneHex.slice(3, 5), 16)}, ${parseInt(boneHex.slice(5, 7), 16)}`
+      : "237, 230, 213";
+
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const particles: Particle[] = [];
@@ -139,11 +144,19 @@ export function VoidNebulaCanvas() {
     window.addEventListener("touchend", onPointerUp, { passive: true });
 
     let rafId = 0;
+    let isInView = true;
     const startTime = performance.now();
 
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const renderFrame = (now: number) => {
-      if (document.hidden && !reducedMotion) {
-        rafId = requestAnimationFrame(renderFrame);
+      rafId = 0;
+      if (!reducedMotion && (document.hidden || !isInView)) {
         return;
       }
 
@@ -206,7 +219,7 @@ export function VoidNebulaCanvas() {
           const segStart = (rIdx * 1.1 + elapsed * 0.2) % (Math.PI * 2);
           const segLen = Math.PI * (1.25 + 0.5 * Math.sin(elapsed * 0.4 + rIdx));
           ctx.ellipse(0, 0, rx, ry, 0, segStart, segStart + segLen);
-          ctx.strokeStyle = `rgba(255, 255, 255, ${(0.14 * ringStrength).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(${boneRgb}, ${(0.14 * ringStrength).toFixed(3)})`;
           ctx.lineWidth = rIdx === 4 ? 1.35 : 0.85;
           ctx.stroke();
           ctx.restore();
@@ -309,12 +322,12 @@ export function VoidNebulaCanvas() {
         const depthAlpha = Math.max(0.08, Math.min(1, (scale - 0.55) * 1.45));
         const finalAlpha = Math.min(1, p.alpha * depthAlpha * 0.85 + gravityBoost);
 
-        // Pure white / silver monochrome at all times
+        // Warm bone monochrome at all times
         const dotRadius = p.size * scale * (1 + gravityBoost * 0.4);
-        ctx.fillStyle = `rgba(255, 255, 255, ${finalAlpha.toFixed(3)})`;
+        ctx.fillStyle = `rgba(${boneRgb}, ${finalAlpha.toFixed(3)})`;
 
         if (p.isNodeTip && (sW > 0.25 || oW > 0.25 || hW > 0.25)) {
-          ctx.strokeStyle = `rgba(255, 255, 255, ${(finalAlpha * 0.85).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(${boneRgb}, ${(finalAlpha * 0.85).toFixed(3)})`;
           ctx.lineWidth = 0.85;
           ctx.beginPath();
           ctx.arc(px, py, dotRadius * 2.3, 0, Math.PI * 2);
@@ -333,14 +346,31 @@ export function VoidNebulaCanvas() {
       }
     };
 
-    if (reducedMotion) {
-      renderFrame(performance.now());
-    } else {
-      rafId = requestAnimationFrame(renderFrame);
-    }
+    const resumeLoop = () => {
+      if (!reducedMotion && !document.hidden && isInView && rafId === 0) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) stopLoop();
+      else resumeLoop();
+    };
+    const observer = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(([entry]) => {
+          isInView = entry.isIntersecting;
+          if (isInView) resumeLoop();
+          else stopLoop();
+        })
+      : null;
+    observer?.observe(canvas);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    if (reducedMotion) renderFrame(performance.now());
+    else resumeLoop();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      stopLoop();
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerdown", onPointerDown);
@@ -360,7 +390,7 @@ export function VoidNebulaCanvas() {
         pointerEvents: "none",
         overflow: "hidden",
         background:
-          "radial-gradient(circle at 69% 50%, rgba(18, 18, 20, 0.35) 0%, #050505 68%)",
+          "radial-gradient(circle at 69% 50%, var(--soil-1) 0%, var(--soil-0) 68%)",
       }}
     >
       <canvas
@@ -376,7 +406,7 @@ export function VoidNebulaCanvas() {
           position: "absolute",
           inset: 0,
           background:
-            "linear-gradient(90deg, rgba(5, 5, 5, 0.9) 0%, rgba(5, 5, 5, 0.72) 42%, rgba(5, 5, 5, 0.12) 78%, rgba(5, 5, 5, 0) 100%)",
+            "linear-gradient(90deg, var(--soil-0) 0%, color-mix(in srgb, var(--soil-0) 72%, transparent) 42%, color-mix(in srgb, var(--soil-0) 12%, transparent) 78%, transparent 100%)",
         }}
       />
     </div>

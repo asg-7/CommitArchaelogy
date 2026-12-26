@@ -40,3 +40,22 @@ def ensure_schema(conn: psycopg.Connection[dict[str, Any]]) -> None:
     with conn.cursor() as cur:
         cur.execute(sql)
     conn.commit()
+
+
+def purge_stale_snapshots(db_url: str, retention_days: int = 30) -> int:
+    """Delete non-demo repositories (and cascading snapshots) untouched past retention_days."""
+    if retention_days < 0:
+        raise ValueError("retention_days must be non-negative")
+    with connect_db(db_url) as conn:
+        ensure_schema(conn)
+        with conn.transaction():
+            rows = conn.execute(
+                """
+                DELETE FROM repositories
+                WHERE is_demo = FALSE
+                  AND last_accessed_at < NOW() - make_interval(days => %s)
+                RETURNING id
+                """,
+                (retention_days,),
+            ).fetchall()
+            return len(rows)

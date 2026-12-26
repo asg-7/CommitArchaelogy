@@ -22,12 +22,14 @@ for (const repo of ["encode/httpx", "fastapi/full-stack-fastapi-template"]) {
     const nodes = graph.locator("[data-graph-interactive]");
     expect(await nodes.count()).toBeGreaterThan(2);
     await expect(graph.locator("text")).toHaveCount((await nodes.count()) * 2);
-    expect(await graph.locator(".ca-arch-idle-flow").count()).toBeGreaterThan(0);
+    expect(await graph.locator(".ca-arch-idle-flow").count()).toBe(0);
     const positions = await nodes.evaluateAll(els => els.map(el => el.getAttribute("transform")));
-    await expect(graph.locator(".ca-arch-pulse-beam")).toHaveCount(0);
+    expect(await graph.locator(".ca-arch-pulse-beam").count()).toBe(0);
     await nodes.first().hover();
+    expect(await graph.locator(".ca-arch-pulse-beam").count()).toBeGreaterThan(0);
     await nodes.first().click();
     await expect(page.getByLabel("Component inspector")).toBeVisible();
+    expect(await graph.locator(".ca-arch-pulse-beam").count()).toBeGreaterThan(0);
     const after = await nodes.evaluateAll(els => els.map(el => el.getAttribute("transform")));
     expect(after).toEqual(positions);
     await page.getByLabel("Component inspector").getByRole("button", { name: "Why does this exist?" }).click();

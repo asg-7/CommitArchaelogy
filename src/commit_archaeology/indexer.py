@@ -19,6 +19,7 @@ from commit_archaeology.config import (
     MAX_FETCHED_BYTES,
     MAX_FILE_BYTES,
     MAX_PARSED_FILES,
+    STAGE_TIMEOUT_SEC,
 )
 from commit_archaeology.db import connect_db, ensure_schema
 from commit_archaeology.filtering import classify_tree_entry, is_binary_bytes
@@ -80,6 +81,7 @@ def index_local_repository(
     max_fetched_bytes: int = MAX_FETCHED_BYTES,
     max_file_bytes: int = MAX_FILE_BYTES,
     max_commits: int = MAX_COMMITS,
+    stage_timeout_sec: float = STAGE_TIMEOUT_SEC,
     stage_callback: StageCallback | None = None,
     reuse_existing: bool = False,
 ) -> IndexReport:
@@ -199,7 +201,55 @@ def index_local_repository(
 
         blob_cache = read_blobs_batch(repo_dir, eligible_oids, empty_dir)
 
-        for entry in sorted_entries:
+        for idx, entry in enumerate(sorted_entries):
+            if (time.perf_counter() - t1) > stage_timeout_sec:
+                partial_reasons.append(f"Parsing stage wall-clock budget ({stage_timeout_sec}s) exceeded")
+                for rem_entry in sorted_entries[idx:]:
+                    rem_decision = classify_tree_entry(rem_entry.path, rem_entry.mode)
+                    rem_file_id = det_uuid(snapshot_id, "file", rem_entry.path)
+                    if rem_decision.excluded_reason is not None:
+                        excluded_count += 1
+                        exclusion_counts[rem_decision.excluded_reason] += 1
+                        file_records.append(
+                            FileRecordInput(
+                                file_id=rem_file_id,
+                                path=rem_entry.path,
+                                language=None,
+                                size_bytes=rem_entry.size_bytes or 0,
+                                line_count=0,
+                                is_test=False,
+                                is_binary=rem_decision.excluded_reason == "binary",
+                                excluded_reason=rem_decision.excluded_reason,
+                                parse_status="excluded",
+                                parse_error=None,
+                                parse_error_line=None,
+                                parser_version=DEFAULT_PARSER_VERSION,
+                                blob_sha=rem_entry.oid,
+                                content_text=None,
+                            )
+                        )
+                    else:
+                        excluded_count += 1
+                        exclusion_counts["stage_timeout"] += 1
+                        file_records.append(
+                            FileRecordInput(
+                                file_id=rem_file_id,
+                                path=rem_entry.path,
+                                language=rem_decision.language,
+                                size_bytes=rem_entry.size_bytes or 0,
+                                line_count=0,
+                                is_test=rem_decision.is_test,
+                                is_binary=False,
+                                excluded_reason="stage_timeout",
+                                parse_status="excluded",
+                                parse_error=None,
+                                parse_error_line=None,
+                                parser_version=DEFAULT_PARSER_VERSION,
+                                blob_sha=rem_entry.oid,
+                                content_text=None,
+                            )
+                        )
+                break
             decision = classify_tree_entry(entry.path, entry.mode)
             file_id = det_uuid(snapshot_id, "file", entry.path)
 
@@ -444,6 +494,8 @@ def index_local_repository(
         )
         edges_by_class = summarize_edges_by_class(edges)
         stage_timings["graphing_ms"] = int((time.perf_counter() - t2) * 1000)
+        if (time.perf_counter() - t2) > stage_timeout_sec:
+            partial_reasons.append(f"Graphing stage wall-clock budget ({stage_timeout_sec}s) exceeded")
 
         final_status = "partial" if partial_reasons else "ready"
         partial_reason_text = "; ".join(partial_reasons) if partial_reasons else None
