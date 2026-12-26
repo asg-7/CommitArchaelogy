@@ -143,8 +143,8 @@ select,
 }
 
 .ca-btn-primary:hover:not(:disabled) {
-  background: #f5efe2;
-  border-color: #f5efe2;
+  background: var(--bone-hover);
+  border-color: var(--bone-hover);
 }
 
 [data-theme="paper"] .ca-btn-primary {
@@ -154,8 +154,8 @@ select,
 }
 
 [data-theme="paper"] .ca-btn-primary:hover:not(:disabled) {
-  background: #26231d;
-  border-color: #26231d;
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
 }
 
 .ca-btn-secondary {
@@ -176,12 +176,57 @@ select,
 }
 
 .ca-btn-destructive:hover:not(:disabled) {
-  background: rgba(229, 72, 77, 0.1);
+  background: var(--madder-soft);
+}
+
+.ca-btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+  border-color: transparent;
+}
+
+.ca-btn-ghost:hover:not(:disabled) {
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-hairline);
+}
+
+.ca-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  color: var(--text-primary);
+}
+
+.ca-panel-elevated {
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
+}
+
+.ca-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 8px;
+  border-radius: var(--radius-data);
+  border: 1px solid var(--border-hairline);
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .ca-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Primary CTA bottom-edge progress shimmer while indexing */

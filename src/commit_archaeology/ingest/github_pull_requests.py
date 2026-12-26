@@ -9,6 +9,8 @@ from typing import Any
 import httpx
 import psycopg
 
+from commit_archaeology.git_ingest import resolve_and_verify_github_dns
+
 logger = logging.getLogger("commit_archaeology.ingest.github_pull_requests")
 
 def ingest_pull_requests(
@@ -42,7 +44,9 @@ def ingest_pull_requests(
     per_page = 100
 
     own_client = client is None
-    http = client or httpx.Client(timeout=10.0, follow_redirects=False)
+    if own_client:
+        resolve_and_verify_github_dns("api.github.com")
+    http = client or httpx.Client(timeout=10.0, follow_redirects=False, trust_env=False)
     try:
         while True:
             req_headers = dict(headers)
@@ -56,10 +60,13 @@ def ingest_pull_requests(
             backoff = 0.5
             for attempt in range(4):
                 try:
-                    resp = http.get(url, headers=req_headers)
+                    resp = http.get(url, headers=req_headers, follow_redirects=False)
                     if resp.status_code == 304:
                         # Not modified via ETag
                         return {"status": "not_modified", "ingested": 0, "caveats": caveats}
+                    if 300 <= resp.status_code < 400:
+                        caveats.append(f"GitHub API redirect rejected (status {resp.status_code}).")
+                        return {"status": "error", "ingested": prs_ingested, "caveats": caveats}
                     if resp.status_code in (403, 429):
                         raw_retry = resp.headers.get("retry-after", "5")
                         retry_after = int(raw_retry) if raw_retry.isdigit() else 5

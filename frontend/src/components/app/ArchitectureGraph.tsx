@@ -363,12 +363,6 @@ export function ArchitectureGraph({
     router.push(`${basePath}/ask?q=${encodeURIComponent(q)}`);
   };
 
-  const cleanSummaryText = useMemo(() => {
-    const raw = (data.summary.text || "").replace(/\s*—\s*/g, ", ");
-    if (raw.length <= 170) return raw;
-    return `${raw.slice(0, 167).trimEnd()}...`;
-  }, [data.summary.text]);
-
   const renderFolder = (folder: TreeFolderNode, depth = 0): React.ReactNode => {
     const sortedFolders = Array.from(folder.folders.values()).sort((a, b) =>
       a.name.localeCompare(b.name)
@@ -409,7 +403,7 @@ export function ArchitectureGraph({
                 {isOpen ? (
                   <FolderOpen size={14} strokeWidth={1.6} style={{ color: "var(--dust)", flexShrink: 0 }} />
                 ) : (
-                  <Folder size={14} strokeWidth={1.6} style={{ color: "#848394", flexShrink: 0 }} />
+                  <Folder size={14} strokeWidth={1.6} style={{ color: "var(--silt)", flexShrink: 0 }} />
                 )}
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {sub.name}
@@ -447,10 +441,10 @@ export function ArchitectureGraph({
                 alignItems: "center",
                 gap: "7px",
                 padding: `5px 8px 5px ${22 + depth * 12}px`,
-                background: isSelected ? "rgba(139, 92, 246, 0.16)" : "transparent",
-                border: isSelected ? "1px solid rgba(167, 139, 250, 0.25)" : "1px solid transparent",
+                background: isSelected ? "var(--accent-graph-soft)" : "transparent",
+                border: isSelected ? "1px solid var(--accent-graph-border)" : "1px solid transparent",
                 borderRadius: "6px",
-                color: isSelected ? "#EDE9FE" : f.componentId ? "#C9C8D4" : "var(--silt)",
+                color: isSelected ? "var(--bone)" : f.componentId ? "var(--dust)" : "var(--silt)",
                 fontSize: "0.79rem",
                 textAlign: "left",
                 cursor: "pointer",
@@ -476,7 +470,8 @@ export function ArchitectureGraph({
       className="ca-workspace-shell"
       style={{
         display: "flex",
-        minHeight: "calc(100vh - 53px)",
+        height: "calc(100dvh - 53px)",
+        minHeight: "540px",
         background: "var(--soil-0)",
         color: "var(--bone)",
         position: "relative",
@@ -510,18 +505,6 @@ export function ArchitectureGraph({
             opacity: 0.26;
           }
         }
-        @keyframes ca-arch-idle-flow {
-          from { stroke-dashoffset: 84; }
-          to { stroke-dashoffset: 0; }
-        }
-        .ca-arch-idle-flow {
-          animation: ca-arch-idle-flow 5s linear infinite;
-          pointer-events: none;
-        }
-        html[data-page-hidden="true"] .ca-arch-idle-flow { animation-play-state: paused; }
-        @media (prefers-reduced-motion: reduce) {
-          .ca-arch-idle-flow { display: none; animation: none; }
-        }
         .ca-arch-pulse-beam {
           animation: ca-arch-edge-pulse 3.2s linear infinite;
         }
@@ -550,33 +533,34 @@ export function ArchitectureGraph({
           width: 280px;
           z-index: 12;
           border-radius: 12px;
-          border: 1px solid rgba(255, 255, 255, 0.09);
-          background: rgba(13, 12, 18, 0.9);
+          border: 1px solid var(--border-hairline);
+          background: var(--surface-overlay);
           backdrop-filter: blur(12px);
         }
         @media (max-width: 980px) {
           .ca-workspace-shell {
             flex-direction: column;
+            height: auto !important;
           }
           .ca-icon-rail {
             width: 100% !important;
             flex-direction: row !important;
             border-right: none !important;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            border-bottom: 1px solid var(--border-hairline);
             padding: 6px 10px !important;
           }
           .ca-repo-sidebar {
             width: 100% !important;
             max-height: 260px;
             border-right: none !important;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            border-bottom: 1px solid var(--border-hairline);
           }
           .ca-inspector-panel {
             position: static !important;
             width: 100% !important;
             border-radius: 0 !important;
             border-left: none !important;
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            border-top: 1px solid var(--border-hairline);
           }
         }
       `}</style>
@@ -607,8 +591,8 @@ export function ArchitectureGraph({
               width: "34px",
               height: "34px",
               borderRadius: "8px",
-              border: mode === "structure" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid transparent",
-              background: mode === "structure" ? "rgba(139, 92, 246, 0.18)" : "transparent",
+              border: mode === "structure" ? "1px solid var(--accent-graph-border)" : "1px solid transparent",
+              background: mode === "structure" ? "var(--accent-graph-soft)" : "transparent",
               color: mode === "structure" ? "var(--accent-graph)" : "var(--silt)",
               display: "inline-flex",
               alignItems: "center",
@@ -628,8 +612,8 @@ export function ArchitectureGraph({
               width: "34px",
               height: "34px",
               borderRadius: "8px",
-              border: mode === "evolution" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid transparent",
-              background: mode === "evolution" ? "rgba(139, 92, 246, 0.18)" : "transparent",
+              border: mode === "evolution" ? "1px solid var(--accent-graph-border)" : "1px solid transparent",
+              background: mode === "evolution" ? "var(--accent-graph-soft)" : "transparent",
               color: mode === "evolution" ? "var(--accent-graph)" : "var(--silt)",
               display: "inline-flex",
               alignItems: "center",
@@ -667,8 +651,8 @@ export function ArchitectureGraph({
               width: "34px",
               height: "34px",
               borderRadius: "8px",
-              border: mode === "investigation" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid transparent",
-              background: mode === "investigation" ? "rgba(139, 92, 246, 0.18)" : "transparent",
+              border: mode === "investigation" ? "1px solid var(--accent-graph-border)" : "1px solid transparent",
+              background: mode === "investigation" ? "var(--accent-graph-soft)" : "transparent",
               color: mode === "investigation" ? "var(--accent-graph)" : "var(--silt)",
               display: "inline-flex",
               alignItems: "center",
@@ -732,7 +716,7 @@ export function ArchitectureGraph({
             justifyContent: "space-between",
           }}
         >
-          <div style={{ padding: "10px", display: "grid", gap: "8px", overflowY: "auto", maxHeight: "calc(100vh - 230px)" }}>
+          <div style={{ padding: "10px", display: "grid", gap: "8px", overflowY: "auto", flex: 1, minHeight: 0 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--bone)" }}>
                 Explorer
@@ -766,9 +750,9 @@ export function ArchitectureGraph({
                 gap: "6px",
                 padding: "6px 8px",
                 borderRadius: "6px",
-                border: mode === "structure" ? "1px solid rgba(167, 139, 250, 0.35)" : "1px solid rgba(255, 255, 255, 0.06)",
-                background: mode === "structure" ? "rgba(139, 92, 246, 0.16)" : "rgba(255, 255, 255, 0.02)",
-                color: mode === "structure" ? "#EDE9FE" : "#C9C8D4",
+                border: mode === "structure" ? "1px solid var(--accent-graph-border)" : "1px solid var(--border-hairline)",
+                background: mode === "structure" ? "var(--accent-graph-soft)" : "var(--soil-2)",
+                color: mode === "structure" ? "var(--bone)" : "var(--dust)",
                 fontSize: "0.76rem",
                 fontWeight: 500,
                 cursor: "pointer",
@@ -785,7 +769,7 @@ export function ArchitectureGraph({
 
             {/* Compact File search entry */}
             <div style={{ display: "grid", gap: "4px" }}>
-              <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "#7E7D91", textTransform: "uppercase", letterSpacing: "0.04em", paddingInline: "2px" }}>
+              <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em", paddingInline: "2px" }}>
                 File search
               </div>
               <div style={{ position: "relative" }}>
@@ -835,17 +819,17 @@ export function ArchitectureGraph({
             </details>
           </div>
 
-          {/* Compact Investigations & Safe Removal */}
+          {/* Compact Investigations */}
           <div
             style={{
-              borderTop: "1px solid rgba(255, 255, 255, 0.07)",
+              borderTop: "1px solid var(--border-hairline)",
               padding: "10px",
               display: "grid",
               gap: "6px",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "0.7rem", fontWeight: 600, color: "var(--dust)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-              <Zap size={11} strokeWidth={1.8} style={{ color: "#FBBF24" }} />
+              <Zap size={11} strokeWidth={1.8} style={{ color: "var(--ochre)" }} />
               <span>Investigations</span>
             </div>
             <div style={{ display: "grid", gap: "3px" }}>
@@ -859,8 +843,8 @@ export function ArchitectureGraph({
                 style={{
                   padding: "5px 7px",
                   borderRadius: "5px",
-                  background: inspectorTab === "history" && selectedCompId ? "rgba(139, 92, 246, 0.16)" : "rgba(255, 255, 255, 0.025)",
-                  border: inspectorTab === "history" && selectedCompId ? "1px solid rgba(167, 139, 250, 0.3)" : "1px solid rgba(255, 255, 255, 0.05)",
+                  background: inspectorTab === "history" && selectedCompId ? "var(--accent-graph-soft)" : "var(--soil-2)",
+                  border: inspectorTab === "history" && selectedCompId ? "1px solid var(--accent-graph-border)" : "1px solid var(--border-hairline)",
                   color: "var(--bone)",
                   fontSize: "0.73rem",
                   textAlign: "left",
@@ -879,8 +863,8 @@ export function ArchitectureGraph({
                 style={{
                   padding: "5px 7px",
                   borderRadius: "5px",
-                  background: inspectorTab === "impact" && selectedCompId ? "rgba(251, 191, 36, 0.12)" : "rgba(255, 255, 255, 0.025)",
-                  border: inspectorTab === "impact" && selectedCompId ? "1px solid rgba(251, 191, 36, 0.28)" : "1px solid rgba(255, 255, 255, 0.05)",
+                  background: inspectorTab === "impact" && selectedCompId ? "var(--ochre-soft)" : "var(--soil-2)",
+                  border: inspectorTab === "impact" && selectedCompId ? "1px solid var(--ochre-border)" : "1px solid var(--border-hairline)",
                   color: "var(--bone)",
                   fontSize: "0.73rem",
                   textAlign: "left",
@@ -889,55 +873,6 @@ export function ArchitectureGraph({
               >
                 What happens if I change this?
               </button>
-            </div>
-
-            <div
-              style={{
-                marginTop: "2px",
-                padding: "6px 7px",
-                borderRadius: "6px",
-                background: "rgba(139, 92, 246, 0.07)",
-                border: "1px solid rgba(167, 139, 250, 0.18)",
-                display: "grid",
-                gap: "3px",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  const target = selectedCompId || defaultHubId;
-                  if (target) setSelectedCompId(target);
-                  setInspectorTab("impact");
-                }}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "6px",
-                  background: "transparent",
-                  border: 0,
-                  padding: 0,
-                  color: "#EDE9FE",
-                  fontSize: "0.74rem",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  textAlign: "left",
-                }}
-              >
-                <span>Safe Removal</span>
-                <span
-                  style={{
-                    width: "6px",
-                    height: "6px",
-                    borderRadius: "999px",
-                    background: "var(--accent-graph)",
-                    flexShrink: 0,
-                  }}
-                />
-              </button>
-              <p style={{ margin: 0, fontSize: "0.66rem", lineHeight: 1.35, color: "var(--dust)" }}>
-                Static references only — dynamic imports and runtime wiring are not detected.
-              </p>
             </div>
           </div>
         </aside>
@@ -975,7 +910,7 @@ export function ArchitectureGraph({
           minWidth: 0,
           position: "relative",
           background:
-            "radial-gradient(circle at 50% 44%, rgba(124, 58, 237, 0.13) 0%, rgba(17, 24, 39, 0.12) 42%, var(--soil-0) 76%)",
+            "radial-gradient(circle at 50% 44%, var(--soil-2) 0%, var(--soil-1) 44%, var(--soil-0) 78%)",
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
@@ -1049,9 +984,9 @@ export function ArchitectureGraph({
                   style={{
                     padding: "6px 12px",
                     borderRadius: "8px",
-                    background: "rgba(18, 17, 25, 0.86)",
-                    border: "1px solid rgba(255, 255, 255, 0.12)",
-                    color: "#D4D3E0",
+                    background: "var(--surface-overlay)",
+                    border: "1px solid var(--border-hairline)",
+                    color: "var(--dust)",
                     fontSize: "0.75rem",
                   }}
                 >
@@ -1061,9 +996,9 @@ export function ArchitectureGraph({
                   style={{
                     padding: "6px 12px",
                     borderRadius: "8px",
-                    background: "rgba(18, 17, 25, 0.86)",
-                    border: "1px solid rgba(255, 255, 255, 0.12)",
-                    color: "#D4D3E0",
+                    background: "var(--surface-overlay)",
+                    border: "1px solid var(--border-hairline)",
+                    color: "var(--dust)",
                     fontSize: "0.75rem",
                   }}
                 >
@@ -1136,7 +1071,7 @@ export function ArchitectureGraph({
                     : isOutgoing
                     ? "var(--edge-outgoing)"
                     : isHeuristic
-                    ? "#FBBF24"
+                    ? "var(--ochre)"
                     : "var(--accent-graph)";
 
                   const tx = t.x - cx;
@@ -1160,27 +1095,21 @@ export function ArchitectureGraph({
                       <path
                         d={pathD}
                         fill="none"
-                        stroke={isLit ? pulseColor : isHeuristic ? "#D49A3A" : "var(--edge-idle)"}
+                        stroke={isLit ? pulseColor : isHeuristic ? "var(--ochre)" : "var(--edge-idle)"}
                         strokeWidth={isLit ? 1.6 : 1.5}
                         strokeDasharray={isHeuristic ? "4 4" : undefined}
                         opacity={isLit ? 0.55 : 1}
                       />
-                      {!activeCompId && !isHeuristic && <path
-                        d={pathD} pathLength={100} fill="none" stroke="var(--accent-graph)"
-                        strokeWidth={2} strokeLinecap="round" strokeDasharray="9 75"
-                        className="ca-arch-idle-flow" opacity={0.8}
-                        style={{ animationDelay: `${delaySec}s` }}
-                      />}
-                      {/* Slow travelling light pulse strictly from source -> target */}
+                      {/* Slow travelling light pulse strictly from source -> target when hovered/selected */}
                       {isLit && <path
                         d={pathD}
                         pathLength={100}
                         fill="none"
                         stroke={pulseColor}
-                        strokeWidth={isLit ? 2.3 : 1.5}
+                        strokeWidth={2.3}
                         strokeLinecap="round"
                         strokeDasharray="22 78"
-                        filter={isLit ? "url(#ca-edge-glow)" : undefined}
+                        filter="url(#ca-edge-glow)"
                         className="ca-arch-pulse-beam"
                         style={{ animationDelay: `${delaySec}s` }}
                       />}
@@ -1220,30 +1149,30 @@ export function ArchitectureGraph({
                     ? isInvDirect
                       ? "var(--accent-graph)"
                       : isInvTransitive
-                      ? "#FBBF24"
+                      ? "var(--ochre)"
                       : isInvUnresolved
-                      ? "#A1A1AA"
-                      : "#5B5A70"
+                      ? "var(--silt)"
+                      : "var(--edge-idle)"
                     : isIn
                     ? "var(--edge-incoming)"
                     : isOut
                     ? "var(--edge-outgoing)"
                     : isSearchHit
-                    ? "#FBBF24"
-                    : "#817598";
+                    ? "var(--ochre)"
+                    : "var(--silt)";
 
                   const haloColor = isActive
-                    ? "rgba(167, 139, 250, 0.28)"
+                    ? "var(--accent-graph-soft)"
                     : hasInv
                     ? isInvDirect
-                      ? "rgba(167, 139, 250, 0.26)"
+                      ? "var(--accent-graph-soft)"
                       : isInvTransitive
-                      ? "rgba(251, 191, 36, 0.22)"
+                      ? "var(--ochre-soft)"
                       : "transparent"
                     : isIn
-                    ? "rgba(96, 165, 250, 0.24)"
+                    ? "var(--edge-incoming-soft)"
                     : isOut
-                    ? "rgba(192, 132, 252, 0.24)"
+                    ? "var(--accent-graph-soft)"
                     : "transparent";
 
                   const radius = isActive ? Math.max(13, p.r + 3) : isLit ? Math.max(9.5, p.r + 1) : p.r;
@@ -1286,7 +1215,7 @@ export function ArchitectureGraph({
                       <circle
                         r={radius}
                         fill={nodeColor}
-                        stroke={isActive ? "#EDE9FE" : isLit ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.14)"}
+                        stroke={isActive ? "var(--bone)" : isLit ? "var(--dust)" : "var(--border-strong)"}
                         strokeWidth={isActive ? 1.8 : 1}
                         filter={isLit ? "url(#ca-node-glow)" : undefined}
                       />
@@ -1331,86 +1260,6 @@ export function ArchitectureGraph({
               </motion.g>
             </svg>
 
-            {/* Bottom-Left Floating "How {repo} works" Summary Card */}
-            <div
-              data-graph-interactive="true"
-              style={{
-                position: "absolute",
-                left: "18px",
-                bottom: "18px",
-                zIndex: 8,
-                maxWidth: "460px",
-                padding: "14px 18px",
-                borderRadius: "12px",
-                background: "rgba(15, 14, 21, 0.9)",
-                border: "1px solid rgba(255, 255, 255, 0.09)",
-                backdropFilter: "blur(12px)",
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                gap: "16px",
-              }}
-            >
-              <div style={{ flex: "1 1 220px", display: "grid", gap: "6px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.84rem", fontWeight: 600, color: "var(--bone)" }}>
-                  <Sparkles size={13} strokeWidth={1.8} style={{ color: "var(--accent-graph)" }} />
-                  <span>How {repo} works</span>
-                </div>
-                <p style={{ margin: 0, fontSize: "0.76rem", lineHeight: 1.5, color: "var(--dust)" }}>
-                  {cleanSummaryText}
-                </p>
-                {data.summary.entry_points.length > 0 ? (
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "5px", marginTop: "2px" }}>
-                    <span style={{ fontSize: "0.68rem", color: "var(--silt)" }}>Entry:</span>
-                    {data.summary.entry_points.slice(0, 3).map((ep) => {
-                      const target = compByPath.get(ep.path);
-                      return (
-                        <button
-                          key={ep.path}
-                          type="button"
-                          onClick={() => target && focusComponent(target.id)}
-                          className="mono"
-                          style={{
-                            fontSize: "0.68rem",
-                            padding: "1px 6px",
-                            borderRadius: "4px",
-                            background: "rgba(139, 92, 246, 0.14)",
-                            border: "1px solid rgba(167, 139, 250, 0.25)",
-                            color: "var(--accent-graph)",
-                            cursor: target ? "pointer" : "default",
-                          }}
-                        >
-                          {ep.file}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  gap: "18px",
-                  paddingLeft: "14px",
-                  borderLeft: "1px solid rgba(255, 255, 255, 0.08)",
-                }}
-              >
-                <div>
-                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--accent-graph)" }}>
-                    {data.summary.components_count}
-                  </div>
-                  <div style={{ fontSize: "0.72rem", color: "var(--dust)" }}>Components</div>
-                </div>
-                <div>
-                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--accent-graph)" }}>
-                    {data.summary.connections_count}
-                  </div>
-                  <div style={{ fontSize: "0.72rem", color: "var(--dust)" }}>Connections</div>
-                </div>
-              </div>
-            </div>
-
             {/* Bottom-Right Zoom & Fit Controls */}
             <div
               data-graph-interactive="true"
@@ -1424,8 +1273,8 @@ export function ArchitectureGraph({
                 gap: "4px",
                 padding: "4px",
                 borderRadius: "10px",
-                background: "rgba(15, 14, 21, 0.9)",
-                border: "1px solid rgba(255, 255, 255, 0.09)",
+                background: "var(--surface-overlay)",
+                border: "1px solid var(--border-hairline)",
               }}
             >
               <button
@@ -1438,7 +1287,7 @@ export function ArchitectureGraph({
                   borderRadius: "7px",
                   border: 0,
                   background: "transparent",
-                  color: "#C9C8D4",
+                  color: "var(--dust)",
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -1457,7 +1306,7 @@ export function ArchitectureGraph({
                   borderRadius: "7px",
                   border: 0,
                   background: "transparent",
-                  color: "#C9C8D4",
+                  color: "var(--dust)",
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -1478,7 +1327,7 @@ export function ArchitectureGraph({
                   padding: "0 10px",
                   borderRadius: "7px",
                   border: 0,
-                  background: "rgba(255, 255, 255, 0.05)",
+                  background: "var(--soil-2)",
                   color: "var(--bone)",
                   fontSize: "0.75rem",
                   display: "inline-flex",
@@ -1525,9 +1374,9 @@ export function ArchitectureGraph({
                   minHeight: "42px",
                   padding: "8px 16px",
                   borderRadius: "8px",
-                  border: "1px solid rgba(167, 139, 250, 0.4)",
-                  background: "rgba(139, 92, 246, 0.25)",
-                  color: "#F5F3FF",
+                  border: "1px solid var(--accent-graph-border)",
+                  background: "var(--accent-graph-soft)",
+                  color: "var(--bone)",
                   fontWeight: 600,
                   cursor: "pointer",
                 }}
@@ -1544,9 +1393,9 @@ export function ArchitectureGraph({
                   style={{
                     padding: "8px 12px",
                     borderRadius: "8px",
-                    background: "rgba(255, 255, 255, 0.04)",
-                    border: "1px solid rgba(255, 255, 255, 0.08)",
-                    color: "#D4D3E0",
+                    background: "var(--soil-2)",
+                    border: "1px solid var(--border-hairline)",
+                    color: "var(--dust)",
                     fontSize: "0.8rem",
                     textDecoration: "none",
                   }}
@@ -1558,9 +1407,9 @@ export function ArchitectureGraph({
                   style={{
                     padding: "8px 12px",
                     borderRadius: "8px",
-                    background: "rgba(255, 255, 255, 0.04)",
-                    border: "1px solid rgba(255, 255, 255, 0.08)",
-                    color: "#D4D3E0",
+                    background: "var(--soil-2)",
+                    border: "1px solid var(--border-hairline)",
+                    color: "var(--dust)",
                     fontSize: "0.8rem",
                     textDecoration: "none",
                   }}
@@ -1572,9 +1421,9 @@ export function ArchitectureGraph({
                   style={{
                     padding: "8px 12px",
                     borderRadius: "8px",
-                    background: "rgba(255, 255, 255, 0.04)",
-                    border: "1px solid rgba(255, 255, 255, 0.08)",
-                    color: "#D4D3E0",
+                    background: "var(--soil-2)",
+                    border: "1px solid var(--border-hairline)",
+                    color: "var(--dust)",
                     fontSize: "0.8rem",
                     textDecoration: "none",
                   }}
@@ -1598,9 +1447,9 @@ export function ArchitectureGraph({
                 style={{
                   padding: "7px 12px",
                   borderRadius: "8px",
-                  background: "rgba(139, 92, 246, 0.2)",
-                  border: "1px solid rgba(167, 139, 250, 0.35)",
-                  color: "#F5F3FF",
+                  background: "var(--accent-graph-soft)",
+                  border: "1px solid var(--accent-graph-border)",
+                  color: "var(--bone)",
                   fontSize: "0.8rem",
                   textDecoration: "none",
                 }}

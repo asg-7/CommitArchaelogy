@@ -165,12 +165,13 @@ def validate_and_canonicalize_github_url(raw_url: str) -> CanonicalRepoUrl:
         )
 
     if parsed.query or parsed.fragment:
-        # Strip trailing query/fragment only if path is invalid? Better reject query/fragment tricks
-        path_only = parsed.path
-    else:
-        path_only = parsed.path
+        raise UrlValidationError(
+            "invalid_url",
+            "That isn’t a GitHub repository address. Use the form github.com/owner/repo.",
+            "Remove query strings or URL fragments from the repository URL.",
+        )
 
-    parts = [p for p in path_only.strip("/").split("/") if p]
+    parts = [p for p in parsed.path.strip("/").split("/") if p]
     if len(parts) != 2:
         raise UrlValidationError(
             "invalid_url",

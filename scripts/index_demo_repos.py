@@ -6,7 +6,6 @@ import json
 import shutil
 import tempfile
 import time
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -389,8 +388,9 @@ def main() -> None:
                 "## Recorded Q&A Evidence Trace (`encode/httpx`)",
                 "",
                 f"- **Answered query:** `{exported['encode/httpx']['recorded_qa']['answered']['direct_answer']}`",
-                f"- **Insufficient evidence query:** `{exported['encode/httpx']['recorded_qa']['insufficient']['direct_answer']}`",
-                f"- **Export target:** `frontend/src/data/demo_data.json`",
+                "- **Insufficient evidence query:** "
+                f"`{exported['encode/httpx']['recorded_qa']['insufficient']['direct_answer']}`",
+                "- **Export target:** `frontend/src/data/demo_data.json`",
             ]
         )
         (ROOT / "design" / "PROVENANCE.md").write_text("\n".join(provenance_lines) + "\n", encoding="utf-8")

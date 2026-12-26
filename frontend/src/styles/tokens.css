@@ -44,6 +44,24 @@
   --edge-idle: #3A3545;
   --edge-incoming: #8FB8F8;
   --edge-outgoing: #C4A1FA;
+  --surface-elevated: var(--soil-2);
+  --surface-overlay: #1F1B17;
+  --text-primary: var(--bone);
+  --text-secondary: var(--dust);
+  --text-muted: var(--silt);
+  --accent-graph-glow: rgba(167, 139, 250, 0.18);
+  --edge-heuristic: var(--ochre);
+  --edge-unresolved: var(--silt);
+  --verdigris-soft: rgba(111, 184, 164, 0.12);
+  --verdigris-border: rgba(111, 184, 164, 0.3);
+  --ochre-soft: rgba(212, 154, 58, 0.12);
+  --ochre-border: rgba(212, 154, 58, 0.32);
+  --madder-soft: rgba(229, 72, 77, 0.14);
+  --madder-border: rgba(229, 72, 77, 0.35);
+  --edge-incoming-soft: rgba(143, 184, 248, 0.14);
+  --edge-incoming-border: rgba(143, 184, 248, 0.32);
+  --bone-hover: #F5EFE2;
+  --ink-hover: #26231D;
 
   /* Typography */
   --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Space Grotesk", sans-serif;
@@ -100,6 +118,11 @@
   --accent-structure: var(--verdigris-ink);
   --accent-history: var(--ochre-ink);
   --accent-alert: var(--madder-ink);
+  --surface-elevated: var(--paper-1);
+  --surface-overlay: var(--paper-1);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-muted: var(--ink-2);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowLeft, GitCommit, Loader2, Search, AlertTriangle, Info } from "lucide-react";
+import { ArrowLeft, GitCommit, Info, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { EvidenceList } from "@/components/app/EvidenceList";
+import { Badge, Button, StateNotice, type BadgeTone } from "@/components/ui/primitives";
 import {
   apiFetch,
   type ArchitectureComponent,
@@ -23,36 +24,26 @@ interface HistoricalContextPanelProps {
   onBack: () => void;
 }
 
-const VERDICT_LABEL: Record<string, { label: string; color: string; bg: string; border: string }> = {
+const VERDICT_LABEL: Record<string, { label: string; tone: BadgeTone }> = {
   REJECTED_BEFORE: {
     label: "Rejected before",
-    color: "#FCA5A5",
-    bg: "rgba(229, 72, 77, 0.14)",
-    border: "rgba(229, 72, 77, 0.35)",
+    tone: "danger",
   },
   TRIED_AND_REVERTED: {
     label: "Tried and reverted",
-    color: "#FBBF24",
-    bg: "rgba(251, 191, 36, 0.12)",
-    border: "rgba(251, 191, 36, 0.32)",
+    tone: "history",
   },
   PARTIAL_OVERLAP: {
     label: "Partial overlap",
-    color: "#C4B5FD",
-    bg: "rgba(167, 139, 250, 0.14)",
-    border: "rgba(167, 139, 250, 0.32)",
+    tone: "graph",
   },
   NO_EVIDENCE: {
     label: "No evidence found",
-    color: "#A1A1AA",
-    bg: "rgba(161, 161, 170, 0.1)",
-    border: "rgba(161, 161, 170, 0.25)",
+    tone: "neutral",
   },
   INSUFFICIENT_DATA: {
     label: "Insufficient data",
-    color: "#FBBF24",
-    bg: "rgba(251, 191, 36, 0.08)",
-    border: "rgba(251, 191, 36, 0.24)",
+    tone: "history",
   },
 };
 
@@ -191,34 +182,30 @@ export function HistoricalContextPanel({
     <div style={{ display: "grid", gap: "14px" }}>
       {/* Header + back button */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={onBack}
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "5px",
-            background: "transparent",
-            border: 0,
-            color: "#A1A0B0",
+            padding: "4px 6px",
+            minHeight: "28px",
             fontSize: "0.75rem",
-            cursor: "pointer",
-            padding: 0,
+            color: "var(--dust)",
           }}
         >
           <ArrowLeft size={13} strokeWidth={1.8} />
           <span>Back to {component.file_name}</span>
-        </button>
-        <span className="mono" style={{ fontSize: "0.66rem", color: "#7D7C8E" }}>
+        </Button>
+        <span className="mono" style={{ fontSize: "0.66rem", color: "var(--silt)" }}>
           @{snapshotSha.slice(0, 7)}
         </span>
       </div>
 
       <div>
-        <h4 style={{ margin: 0, fontSize: "0.92rem", fontWeight: 600, color: "#F3F2F7" }}>
+        <h4 style={{ margin: 0, fontSize: "0.92rem", fontWeight: 600, color: "var(--bone)" }}>
           Why does this exist?
         </h4>
-        <p style={{ margin: "2px 0 0", fontSize: "0.72rem", color: "#8E8D9E" }}>
+        <p style={{ margin: "2px 0 0", fontSize: "0.72rem", color: "var(--silt)" }}>
           Origin, changes, and previous attempts for <span className="mono">{component.path}</span>.
         </p>
       </div>
@@ -235,7 +222,7 @@ export function HistoricalContextPanel({
           <Search
             size={12}
             strokeWidth={1.7}
-            style={{ position: "absolute", left: "8px", top: "50%", transform: "translateY(-50%)", color: "#717082" }}
+            style={{ position: "absolute", left: "8px", top: "50%", transform: "translateY(-50%)", color: "var(--silt)" }}
           />
           <input
             type="text"
@@ -246,29 +233,30 @@ export function HistoricalContextPanel({
             style={{
               width: "100%",
               padding: "6px 8px 6px 26px",
-              borderRadius: "6px",
-              background: "rgba(255, 255, 255, 0.04)",
-              border: "1px solid rgba(255, 255, 255, 0.09)",
-              color: "#E4E3EC",
+              borderRadius: "var(--radius-control)",
+              background: "var(--surface-elevated)",
+              border: "1px solid var(--border-hairline)",
+              color: "var(--bone)",
               fontSize: "0.73rem",
             }}
           />
         </div>
-        <button
+        <Button
           type="submit"
+          variant="secondary"
+          size="sm"
           disabled={loading}
           style={{
+            minHeight: "30px",
             padding: "0 10px",
-            borderRadius: "6px",
-            background: "rgba(139, 92, 246, 0.18)",
-            border: "1px solid rgba(167, 139, 250, 0.32)",
-            color: "#EDE9FE",
+            background: "var(--accent-graph-soft)",
+            borderColor: "var(--accent-graph-border)",
+            color: "var(--bone)",
             fontSize: "0.72rem",
-            cursor: loading ? "wait" : "pointer",
           }}
         >
           Check
-        </button>
+        </Button>
       </form>
 
       {isLiveFallback ? (
@@ -277,11 +265,11 @@ export function HistoricalContextPanel({
             display: "flex",
             gap: "6px",
             padding: "7px 9px",
-            borderRadius: "6px",
-            background: "rgba(251, 191, 36, 0.08)",
-            border: "1px solid rgba(251, 191, 36, 0.24)",
+            borderRadius: "var(--radius-control)",
+            background: "var(--ochre-soft)",
+            border: "1px solid var(--ochre-border)",
             fontSize: "0.7rem",
-            color: "#FCD34D",
+            color: "var(--ochre)",
             lineHeight: 1.4,
           }}
         >
@@ -291,37 +279,22 @@ export function HistoricalContextPanel({
       ) : null}
 
       {loading ? (
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "16px 0", color: "#9A99AA", fontSize: "0.78rem" }}>
-          <Loader2 size={14} className="animate-spin" />
-          <span>Checking indexed history…</span>
-        </div>
+        <StateNotice variant="loading" title="Checking indexed history…" style={{ padding: "14px" }} />
       ) : error ? (
-        <div
-          style={{
-            display: "grid",
-            gap: "6px",
-            padding: "10px",
-            borderRadius: "7px",
-            background: "rgba(229, 72, 77, 0.1)",
-            border: "1px solid rgba(229, 72, 77, 0.28)",
-            color: "#FCA5A5",
-            fontSize: "0.74rem",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 600 }}>
-            <AlertTriangle size={13} />
-            <span>{errorStatus === 429 ? "Rate limited by GitHub" : "Could not load history"}</span>
-          </div>
-          <p style={{ margin: 0, color: "#FECACA", fontSize: "0.71rem" }}>{error}</p>
-        </div>
+        <StateNotice
+          variant="error"
+          title={errorStatus === 429 ? "Rate limited by GitHub" : "Could not load history"}
+          description={error}
+          style={{ padding: "12px" }}
+        />
       ) : (
         <div style={{ display: "grid", gap: "12px" }}>
           {/* 1. What this part does */}
           <section style={{ display: "grid", gap: "4px" }}>
-            <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               1. What this part does
             </div>
-            <p style={{ margin: 0, fontSize: "0.74rem", color: "#D4D3E0", lineHeight: 1.45 }}>
+            <p style={{ margin: 0, fontSize: "0.74rem", color: "var(--dust)", lineHeight: 1.45 }}>
               {component.language || "Source"} module in <span className="mono">{component.path}</span>
               {component.line_count > 0 ? ` (${component.line_count} lines)` : ""}. No docstring summary indexed for this snapshot.
             </p>
@@ -329,39 +302,39 @@ export function HistoricalContextPanel({
 
           {/* 2. Where it came from */}
           <section style={{ display: "grid", gap: "4px" }}>
-            <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               2. Where it came from
             </div>
             {originCommit ? (
               <div
                 style={{
                   padding: "7px 9px",
-                  borderRadius: "6px",
-                  background: "rgba(255, 255, 255, 0.03)",
-                  border: "1px solid rgba(255, 255, 255, 0.07)",
+                  borderRadius: "var(--radius-control)",
+                  background: "var(--bg-panel)",
+                  border: "1px solid var(--border-hairline)",
                   display: "grid",
                   gap: "3px",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "0.73rem", color: "#E4E3EC" }}>
-                  <GitCommit size={12} style={{ color: "#A78BFA" }} />
+                <div style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "0.73rem", color: "var(--bone)" }}>
+                  <GitCommit size={12} style={{ color: "var(--accent-graph)" }} />
                   <a
                     href={`${repositoryUrl}/commit/${originCommit.sha}`}
                     target="_blank"
                     rel="noreferrer"
                     className="mono"
-                    style={{ color: "#C4B5FD", textDecoration: "none" }}
+                    style={{ color: "var(--accent-graph)", textDecoration: "none" }}
                   >
                     {originCommit.sha.slice(0, 7)}
                   </a>
-                  <span style={{ color: "#7D7C8E" }}>· {shortDate(originCommit.authored_at)}</span>
+                  <span style={{ color: "var(--silt)" }}>· {shortDate(originCommit.authored_at)}</span>
                 </div>
-                <div style={{ fontSize: "0.71rem", color: "#A1A0B0", lineHeight: 1.4 }}>
+                <div style={{ fontSize: "0.71rem", color: "var(--dust)", lineHeight: 1.4 }}>
                   Earliest change found in indexed history · {originCommit.author_name}: {originCommit.message}
                 </div>
               </div>
             ) : (
-              <p style={{ margin: 0, fontSize: "0.73rem", color: "#7D7C8E" }}>
+              <p style={{ margin: 0, fontSize: "0.73rem", color: "var(--silt)" }}>
                 Origin commit unavailable in the indexed commit window.
               </p>
             )}
@@ -369,7 +342,7 @@ export function HistoricalContextPanel({
 
           {/* 3. How it changed */}
           <section style={{ display: "grid", gap: "5px" }}>
-            <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               3. How it changed
             </div>
             {followUpCommits.length > 0 ? (
@@ -384,16 +357,16 @@ export function HistoricalContextPanel({
                       display: "grid",
                       gap: "2px",
                       padding: "6px 8px",
-                      borderRadius: "6px",
-                      background: "rgba(255, 255, 255, 0.025)",
-                      border: "1px solid rgba(255, 255, 255, 0.06)",
+                      borderRadius: "var(--radius-control)",
+                      background: "var(--bg-panel)",
+                      border: "1px solid var(--border-hairline)",
                       textDecoration: "none",
-                      color: "#D4D3E0",
+                      color: "var(--bone)",
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.68rem" }}>
-                      <span className="mono" style={{ color: "#C4B5FD" }}>{c.sha.slice(0, 7)}</span>
-                      <span style={{ color: "#7D7C8E" }}>{shortDate(c.authored_at)}</span>
+                      <span className="mono" style={{ color: "var(--accent-graph)" }}>{c.sha.slice(0, 7)}</span>
+                      <span style={{ color: "var(--silt)" }}>{shortDate(c.authored_at)}</span>
                     </div>
                     <div style={{ fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {c.message}
@@ -402,7 +375,7 @@ export function HistoricalContextPanel({
                 ))}
               </div>
             ) : (
-              <p style={{ margin: 0, fontSize: "0.73rem", color: "#7D7C8E" }}>
+              <p style={{ margin: 0, fontSize: "0.73rem", color: "var(--silt)" }}>
                 No follow-up commits touching this file in the indexed window.
               </p>
             )}
@@ -411,27 +384,20 @@ export function HistoricalContextPanel({
           {/* 4. Previous attempts */}
           <section style={{ display: "grid", gap: "6px" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
-              <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                 4. Previous attempts
               </span>
               {vMeta ? (
-                <span
-                  style={{
-                    fontSize: "0.66rem",
-                    padding: "1px 6px",
-                    borderRadius: "4px",
-                    color: vMeta.color,
-                    background: vMeta.bg,
-                    border: `1px solid ${vMeta.border}`,
-                    fontWeight: 500,
-                  }}
+                <Badge
+                  tone={vMeta.tone}
+                  style={{ fontSize: "0.66rem", padding: "1px 6px", fontFamily: "var(--font-sans)", fontWeight: 500 }}
                 >
                   {vMeta.label}
-                </span>
+                </Badge>
               ) : null}
             </div>
             {verdict?.summary ? (
-              <p style={{ margin: 0, fontSize: "0.73rem", color: "#D4D3E0", lineHeight: 1.45 }}>
+              <p style={{ margin: 0, fontSize: "0.73rem", color: "var(--dust)", lineHeight: 1.45 }}>
                 {verdict.summary}
               </p>
             ) : null}
@@ -447,7 +413,7 @@ export function HistoricalContextPanel({
 
           {/* 5. What maintainers said */}
           <section style={{ display: "grid", gap: "5px" }}>
-            <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               5. What maintainers said
             </div>
             <EvidenceList
@@ -457,11 +423,11 @@ export function HistoricalContextPanel({
           </section>
 
           {/* 6. What is known / unknown */}
-          <section style={{ display: "grid", gap: "4px", paddingTop: "8px", borderTop: "1px solid rgba(255, 255, 255, 0.07)" }}>
-            <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "#9A99AA", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+          <section style={{ display: "grid", gap: "4px", paddingTop: "8px", borderTop: "1px solid var(--border-hairline)" }}>
+            <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--silt)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               6. What is known / unknown
             </div>
-            <ul style={{ margin: 0, paddingLeft: "16px", display: "grid", gap: "3px", fontSize: "0.71rem", color: "#A1A0B0", lineHeight: 1.4 }}>
+            <ul style={{ margin: 0, paddingLeft: "16px", display: "grid", gap: "3px", fontSize: "0.71rem", color: "var(--dust)", lineHeight: 1.4 }}>
               <li>Results are pinned to snapshot <span className="mono">@{snapshotSha.slice(0, 7)}</span>.</li>
               <li>A closed PR is not automatically a rejection without a rejection signal.</li>
               {(verdict?.caveats || []).map((c, i) => (

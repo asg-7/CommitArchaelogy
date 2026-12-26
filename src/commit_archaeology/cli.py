@@ -9,6 +9,7 @@ from pathlib import Path
 import click
 
 from commit_archaeology.config import get_settings
+from commit_archaeology.db import purge_stale_snapshots
 from commit_archaeology.indexer import index_local_repository
 
 
@@ -65,6 +66,29 @@ def serve_cmd(host: str, port: int) -> None:
     import uvicorn
 
     uvicorn.run("commit_archaeology.api.app:app", host=host, port=port, reload=False)
+
+
+@main.command("purge")
+@click.option("--db", "db_url", default=None, help="PostgreSQL URL (or pgserver://dir)")
+@click.option(
+    "--retention-days",
+    default=30,
+    type=int,
+    show_default=True,
+    help="Delete non-demo repositories untouched for this many days",
+)
+@click.option("--json", "as_json", is_flag=True, help="Emit purge result as JSON")
+def purge_cmd(db_url: str | None, retention_days: int, as_json: bool) -> None:
+    """Purge stale non-demo repository snapshots past the retention window."""
+    if retention_days < 0:
+        raise click.BadParameter("must be non-negative", param_hint="--retention-days")
+    settings = get_settings()
+    target_db = db_url or settings.database_url
+    deleted = purge_stale_snapshots(target_db, retention_days=retention_days)
+    if as_json:
+        click.echo(json.dumps({"deleted": deleted, "retention_days": retention_days}))
+        return
+    click.echo(f"Purged {deleted} stale repository snapshot(s) older than {retention_days} day(s).")
 
 
 if __name__ == "__main__":

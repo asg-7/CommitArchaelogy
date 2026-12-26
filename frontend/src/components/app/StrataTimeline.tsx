@@ -307,7 +307,7 @@ export function StrataTimeline({ commits, selectedSha, onSelectCommit }: StrataT
                     whiteSpace: "nowrap",
                     pointerEvents: "none",
                     zIndex: 10,
-                    boxShadow: "0 6px 16px rgba(0,0,0,0.45)",
+                    boxShadow: "0 6px 16px var(--soil-0)",
                   }}
                 >
                   {scrubCommit.sha.slice(0, 8)} · {scrubCommit.authored_at.slice(0, 10)}
@@ -386,13 +386,13 @@ export function StrataTimeline({ commits, selectedSha, onSelectCommit }: StrataT
                           height: `${heightPx}px`,
                           padding: 0,
                           border: item.isRename
-                            ? `1.5px solid ${selected ? "#EDE6D5" : "#D49A3A"}`
+                            ? `1.5px solid ${selected ? "var(--bone)" : "var(--ochre)"}`
                             : "none",
                           background: item.isRename
                             ? "transparent"
                             : selected
-                            ? "#EDE6D5"
-                            : "#D49A3A",
+                            ? "var(--bone)"
+                            : "var(--ochre)",
                           cursor: "pointer",
                         }}
                       />

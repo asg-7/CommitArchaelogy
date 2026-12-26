@@ -3,66 +3,37 @@
 import { BookOpen, FileCode2, Info, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import {
+  ReadmeReaderDrawer,
+  SafeMarkdownInline,
+} from "@/components/app/ReadmeReaderDrawer";
+import { Badge, Button, StateNotice } from "@/components/ui/primitives";
 import { apiFetch } from "@/lib/api";
 import {
-  tokenizeSafeMarkdown,
+  buildEditorialSummary,
   type RepositoryIntroduction as RepositoryIntroductionData,
 } from "@/lib/repoIntroduction";
 
-function SafeMarkdownInline({ text }: { text: string }) {
-  const tokens = tokenizeSafeMarkdown(text);
-  return (
-    <>
-      {tokens.map((tok, i) => {
-        if (tok.kind === "code") {
-          return (
-            <code
-              key={i}
-              className="mono"
-              style={{
-                fontSize: "0.84em",
-                padding: "1px 5px",
-                borderRadius: "4px",
-                background: "rgba(255, 255, 255, 0.06)",
-                border: "1px solid rgba(255, 255, 255, 0.08)",
-                color: "var(--bone)",
-              }}
-            >
-              {tok.value}
-            </code>
-          );
-        }
-        if (tok.kind === "bold") {
-          return (
-            <strong key={i} style={{ color: "var(--bone)", fontWeight: 600 }}>
-              {tok.value}
-            </strong>
-          );
-        }
-        if (tok.kind === "italic") {
-          return <em key={i}>{tok.value}</em>;
-        }
-        if (tok.kind === "link") {
-          return (
-            <a
-              key={i}
-              href={tok.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                color: "var(--verdigris)",
-                textDecoration: "underline",
-                textUnderlineOffset: "3px",
-              }}
-            >
-              {tok.label}
-            </a>
-          );
-        }
-        return <span key={i}>{tok.value}</span>;
-      })}
-    </>
-  );
+function getSourceBadge(sourceType: RepositoryIntroductionData["source_type"]) {
+  if (sourceType === "readme") {
+    return {
+      tone: "success" as const,
+      label: "From repository README",
+      icon: <BookOpen size={12} aria-hidden="true" />,
+    };
+  }
+  if (sourceType === "ai_generated_summary") {
+    return {
+      tone: "history" as const,
+      label: "Generated project summary",
+      icon: <Sparkles size={12} aria-hidden="true" />,
+    };
+  }
+  return {
+    tone: "neutral" as const,
+    label: "Insufficient evidence",
+    icon: <Info size={12} aria-hidden="true" />,
+  };
 }
 
 export function RepositoryIntroduction({
@@ -77,6 +48,7 @@ export function RepositoryIntroduction({
   const [intro, setIntro] = useState<RepositoryIntroductionData | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -106,210 +78,136 @@ export function RepositoryIntroduction({
 
   if (failed) return null;
 
+  const hasReadme = Boolean(
+    intro && (intro.source_type === "readme" || intro.readme_path)
+  );
+  const badge = intro ? getSourceBadge(intro.source_type) : null;
+  const summary = intro ? buildEditorialSummary(intro) : "";
+
   return (
     <section
       aria-label="Repository introduction"
       style={{
-        borderTop: "1px solid var(--line)",
-        background: "var(--soil-0)",
-        paddingBlock: "36px 56px",
+        borderTop: "1px solid var(--border-hairline)",
+        background: "var(--bg-canvas)",
+        paddingBlock: "var(--space-12) var(--space-18)",
       }}
     >
-      <div className="ca-container" style={{ maxWidth: "880px" }}>
+      <div className="ca-container" style={{ maxWidth: "820px" }}>
         {loading ? (
-          <div
-            style={{
-              padding: "22px 24px",
-              borderRadius: "10px",
-              border: "1px solid var(--line)",
-              background: "var(--soil-1)",
-              color: "var(--silt)",
-              fontSize: "0.875rem",
-            }}
-          >
-            Loading repository introduction…
-          </div>
+          <StateNotice
+            variant="loading"
+            title="Loading repository introduction…"
+            description="Summarizing repository purpose and key entry points."
+          />
         ) : intro ? (
-          <article
-            style={{
-              padding: "24px 28px",
-              borderRadius: "10px",
-              border: "1px solid var(--line)",
-              background: "var(--soil-1)",
-              display: "grid",
-              gap: "18px",
-            }}
-          >
-            {/* Header: Repository name + Source badge */}
+          <div style={{ display: "grid", gap: "var(--space-6)" }}>
             <header
               style={{
                 display: "flex",
                 flexWrap: "wrap",
-                alignItems: "center",
+                alignItems: "flex-end",
                 justifyContent: "space-between",
-                gap: "10px",
-                paddingBottom: "14px",
-                borderBottom: "1px solid var(--line)",
+                gap: "var(--space-4)",
+                paddingBottom: "var(--space-4)",
+                borderBottom: "1px solid var(--border-hairline)",
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-                <BookOpen size={16} style={{ color: "var(--silt)", flexShrink: 0 }} />
-                <h2
-                  className="mono"
+              <div style={{ display: "grid", gap: "var(--space-2)", minWidth: 0 }}>
+                <div
                   style={{
-                    margin: 0,
-                    fontSize: "1rem",
-                    fontWeight: 600,
-                    color: "var(--bone)",
-                    overflowWrap: "anywhere",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    gap: "var(--space-2)",
                   }}
                 >
-                  {intro.repository_name}
-                </h2>
-                {intro.readme_path ? (
                   <span
                     className="mono"
                     style={{
-                      fontSize: "0.75rem",
-                      color: "var(--silt)",
+                      fontSize: "0.8125rem",
+                      color: "var(--text-secondary)",
+                      overflowWrap: "anywhere",
                     }}
                   >
-                    · {intro.readme_path}
+                    {intro.repository_name}
                   </span>
-                ) : null}
+                  {badge && (
+                    <Badge tone={badge.tone}>
+                      {badge.icon}
+                      {badge.label}
+                    </Badge>
+                  )}
+                </div>
+                <h2
+                  className="h2-title"
+                  style={{
+                    fontSize: "clamp(1.375rem, 2.2vw, 1.75rem)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  How this repository works
+                </h2>
               </div>
 
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  fontSize: "0.75rem",
-                  padding: "3px 9px",
-                  borderRadius: "999px",
-                  border:
-                    intro.source_type === "ai_generated_summary"
-                      ? "1px solid rgba(217, 155, 67, 0.35)"
-                      : intro.source_type === "readme"
-                      ? "1px solid rgba(107, 191, 163, 0.3)"
-                      : "1px solid var(--line)",
-                  background:
-                    intro.source_type === "ai_generated_summary"
-                      ? "rgba(217, 155, 67, 0.08)"
-                      : intro.source_type === "readme"
-                      ? "rgba(107, 191, 163, 0.08)"
-                      : "rgba(255, 255, 255, 0.03)",
-                  color:
-                    intro.source_type === "ai_generated_summary"
-                      ? "var(--amber)"
-                      : intro.source_type === "readme"
-                      ? "var(--verdigris)"
-                      : "var(--silt)",
-                }}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setDrawerOpen(true)}
               >
-                {intro.source_type === "ai_generated_summary" ? (
-                  <Sparkles size={12} />
+                {hasReadme ? (
+                  <>
+                    <BookOpen size={14} aria-hidden="true" />
+                    Read README
+                  </>
                 ) : (
-                  <Info size={12} />
+                  <>
+                    <Sparkles size={14} aria-hidden="true" />
+                    View generated overview
+                  </>
                 )}
-                {intro.source_label}
-              </span>
+              </Button>
             </header>
 
-            {/* Notice for AI-generated fallback */}
-            {intro.notice ? (
+            <p
+              style={{
+                margin: 0,
+                fontSize: "var(--text-body)",
+                lineHeight: 1.72,
+                color: "var(--text-secondary)",
+                maxWidth: "68ch",
+              }}
+            >
+              <SafeMarkdownInline text={summary} />
+            </p>
+
+            {intro.notice && (
               <p
                 style={{
                   margin: 0,
-                  fontSize: "0.8125rem",
-                  color: "var(--silt)",
-                  lineHeight: 1.5,
+                  fontSize: "var(--text-small)",
+                  lineHeight: 1.55,
+                  color: "var(--text-muted)",
+                  maxWidth: "68ch",
                 }}
               >
                 {intro.notice}
               </p>
-            ) : null}
+            )}
 
-            {/* Short description */}
-            <p
-              style={{
-                margin: 0,
-                fontSize: "0.975rem",
-                lineHeight: 1.6,
-                color: "var(--bone)",
-              }}
-            >
-              <SafeMarkdownInline text={intro.short_description} />
-            </p>
-
-            {/* Purpose (only show if distinct from short_description) */}
-            {intro.purpose && intro.purpose !== intro.short_description ? (
-              <div style={{ display: "grid", gap: "4px" }}>
+            {intro.entry_points.length > 0 && (
+              <div
+                style={{
+                  display: "grid",
+                  gap: "var(--space-3)",
+                  paddingTop: "var(--space-2)",
+                }}
+              >
                 <div
                   style={{
-                    fontSize: "0.75rem",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: "var(--silt)",
-                  }}
-                >
-                  What it is used for
-                </div>
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: "0.9rem",
-                    lineHeight: 1.6,
-                    color: "var(--dust)",
-                  }}
-                >
-                  <SafeMarkdownInline text={intro.purpose} />
-                </p>
-              </div>
-            ) : null}
-
-            {/* Main functionality */}
-            {intro.main_functionality.length > 0 ? (
-              <div style={{ display: "grid", gap: "8px" }}>
-                <div
-                  style={{
-                    fontSize: "0.75rem",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: "var(--silt)",
-                  }}
-                >
-                  Main functionality
-                </div>
-                <ul
-                  style={{
-                    margin: 0,
-                    paddingLeft: "18px",
-                    display: "grid",
-                    gap: "6px",
-                    color: "var(--dust)",
-                    fontSize: "0.875rem",
-                    lineHeight: 1.55,
-                  }}
-                >
-                  {intro.main_functionality.map((item, idx) => (
-                    <li key={idx}>
-                      <SafeMarkdownInline text={item} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            {/* Important entry points */}
-            {intro.entry_points.length > 0 ? (
-              <div style={{ display: "grid", gap: "8px" }}>
-                <div
-                  style={{
-                    fontSize: "0.75rem",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: "var(--silt)",
+                    fontSize: "var(--text-small)",
+                    fontWeight: 500,
+                    color: "var(--text-muted)",
                   }}
                 >
                   Key entry points
@@ -318,7 +216,7 @@ export function RepositoryIntroduction({
                   style={{
                     display: "flex",
                     flexWrap: "wrap",
-                    gap: "8px",
+                    gap: "var(--space-2)",
                   }}
                 >
                   {intro.entry_points.map((ep) => (
@@ -328,21 +226,25 @@ export function RepositoryIntroduction({
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
-                        gap: "6px",
-                        padding: "5px 10px",
-                        borderRadius: "6px",
-                        border: "1px solid var(--line)",
-                        background: "var(--soil-0)",
-                        fontSize: "0.8rem",
-                        color: "var(--dust)",
+                        gap: "var(--space-2)",
+                        padding: "6px 12px",
+                        borderRadius: "var(--radius-control)",
+                        border: "1px solid var(--border-hairline)",
+                        background: "var(--bg-panel)",
+                        fontSize: "0.8125rem",
+                        color: "var(--text-secondary)",
                         maxWidth: "100%",
                       }}
                     >
-                      <FileCode2 size={13} style={{ color: "var(--verdigris)", flexShrink: 0 }} />
+                      <FileCode2
+                        size={14}
+                        aria-hidden="true"
+                        style={{ color: "var(--verdigris)", flexShrink: 0 }}
+                      />
                       <span
                         className="mono"
                         style={{
-                          color: "var(--bone)",
+                          color: "var(--text-primary)",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
@@ -354,10 +256,19 @@ export function RepositoryIntroduction({
                   ))}
                 </div>
               </div>
-            ) : null}
-          </article>
+            )}
+          </div>
         ) : null}
       </div>
+
+      <ReadmeReaderDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        owner={owner}
+        repo={repo}
+        sha={sha}
+        intro={intro}
+      />
     </section>
   );
 }

@@ -8,6 +8,8 @@ from typing import Any
 import httpx
 import psycopg
 
+from commit_archaeology.git_ingest import resolve_and_verify_github_dns
+
 
 def ingest_releases(
     conn: psycopg.Connection[Any],
@@ -38,7 +40,9 @@ def ingest_releases(
     first_etag: str | None = None
 
     own_client = client is None
-    http = client or httpx.Client(timeout=10.0, follow_redirects=False)
+    if own_client:
+        resolve_and_verify_github_dns("api.github.com")
+    http = client or httpx.Client(timeout=10.0, follow_redirects=False, trust_env=False)
 
     try:
         while True:
@@ -57,11 +61,18 @@ def ingest_releases(
             backoff = 0.5
             for attempt in range(4):
                 try:
-                    resp = http.get(url, headers=req_headers)
+                    resp = http.get(url, headers=req_headers, follow_redirects=False)
                     if resp.status_code == 304:
                         return {
                             "status": "not_modified",
                             "ingested": 0,
+                            "caveats": caveats,
+                        }
+                    if 300 <= resp.status_code < 400:
+                        caveats.append(f"GitHub API redirect rejected (status {resp.status_code}).")
+                        return {
+                            "status": "error",
+                            "ingested": releases_ingested,
                             "caveats": caveats,
                         }
                     if resp.status_code in (403, 429):
