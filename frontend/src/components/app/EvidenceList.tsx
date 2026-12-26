@@ -138,17 +138,16 @@ export function EvidenceItem({ item }: { item: EvidenceRecord }) {
       {item.excerpt ? (
         <blockquote
           style={{
-            margin: 0,
+            margin: "4px 0 4px 1.5em",
             padding: "4px 8px",
-            borderLeft: `2px solid ${meta.borderColor}`,
-            fontSize: "0.71rem",
+            fontSize: "0.8125rem",
             lineHeight: 1.4,
             color: "var(--dust)",
             fontStyle: item.evidence_class === "maintainer_statement" ? "italic" : "normal",
             wordBreak: "break-word",
           }}
         >
-          “{truncateExcerpt(item.excerpt)}”
+          {truncateExcerpt(item.excerpt)}
         </blockquote>
       ) : null}
 

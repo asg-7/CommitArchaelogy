@@ -40,12 +40,13 @@ code,
 pre,
 .mono {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
 }
 
 :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--fg-primary);
+  outline: 2px solid var(--fg-primary);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px var(--bg-canvas);
 }
 
 button,
@@ -118,6 +119,8 @@ select,
   font-weight: 500;
   font-size: 0.9375rem;
   line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
   text-decoration: none;
   cursor: pointer;
   transform: scale(1);
@@ -199,6 +202,7 @@ select,
 }
 
 .ca-panel-elevated {
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--accent-graph) 12%, var(--soil-0));
   background: var(--surface-elevated);
   border-color: var(--border-strong);
 }
@@ -236,15 +240,9 @@ select,
   right: 0;
   bottom: 0;
   height: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--ochre) 35%,
-    var(--verdigris) 65%,
-    transparent 100%
-  );
+  background: radial-gradient(ellipse at center, var(--accent-history) 0%, var(--ochre-soft) 38%, transparent 72%);
   background-size: 200% 100%;
-  animation: ca-shimmer-slide 1.2s linear infinite;
+  animation: ca-shimmer-slide 1.2s var(--ease-in-out) infinite;
 }
 
 @keyframes ca-shimmer-slide {
@@ -388,49 +386,27 @@ html.js .ca-reveal-item[data-revealed="false"] {
   }
 }
 
-/* M-05 Flowing Descent View Transition */
+/* Fade each page snapshot as a group to keep overlapping content coherent. */
+::view-transition-group(root) {
+  animation-duration: var(--dur-slow);
+  isolation: isolate;
+}
 ::view-transition-old(root) {
-  animation: ca-descent-out 240ms var(--ease-in-out) both;
+  animation: none;
+  mix-blend-mode: normal;
 }
-
 ::view-transition-new(root) {
-  animation: ca-descent-in 320ms var(--ease-out) both;
+  animation: ca-snapshot-in var(--dur-slow) var(--ease-in-out) both;
+  mix-blend-mode: normal;
 }
-
-@keyframes ca-descent-out {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
+@keyframes ca-snapshot-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-
-@keyframes ca-descent-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root),
   ::view-transition-new(root) {
-    animation-duration: 100ms;
-  }
-  @keyframes ca-descent-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
+    animation-duration: 0ms;
   }
 }
 
@@ -504,4 +480,36 @@ html.js .ca-reveal-item[data-revealed="false"] {
 .workspace-mode-selector button:focus-visible { outline: 2px solid var(--accent-graph); }
 @media (prefers-reduced-motion: reduce) {
   .workspace-mode-indicator { transition: none; }
+}
+
+/* Soft highlights extend beyond the text. */
+.text-highlight {
+  position: relative;
+  isolation: isolate;
+  white-space: nowrap;
+}
+.text-highlight::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -0.06em -0.16em -0.12em;
+  background: radial-gradient(ellipse at center, var(--verdigris-soft) 0%, transparent 72%);
+  pointer-events: none;
+}
+blockquote {
+  position: relative;
+  margin-inline: 1.5em 0;
+}
+blockquote::before {
+  content: "\201c";
+  position: absolute;
+  inset-inline-start: -0.7em;
+  top: -0.08em;
+  color: var(--fg-secondary);
+  font-family: var(--font-display);
+  font-size: 1.5em;
+  line-height: 1;
+}
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid Highlight; }
 }

@@ -50,7 +50,7 @@ export function RepoShell({
   const statusLabel = isReady ? "Indexed" : status || "Indexing";
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--soil-0)", color: "var(--bone)" }}>
+    <div style={{ minHeight: "100svh", background: "var(--soil-0)", color: "var(--bone)" }}>
       <header
         style={{
           borderBottom: "1px solid var(--line)",

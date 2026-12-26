@@ -152,7 +152,7 @@ function ExploreInner({ owner, repo }: { owner: string; repo: string }) {
             display: grid;
             grid-template-columns: minmax(220px, 270px) minmax(0, 1fr) minmax(250px, 330px);
             gap: 0;
-            min-height: calc(100vh - 110px);
+            min-height: calc(100svh - 110px);
           }
           @media (max-width: 920px) {
             .ca-explore-grid {
@@ -168,7 +168,7 @@ function ExploreInner({ owner, repo }: { owner: string; repo: string }) {
             borderRight: "1px solid var(--line)",
             padding: "16px 14px 32px 0",
             overflowY: "auto",
-            maxHeight: "calc(100vh - 110px)",
+            maxHeight: "calc(100svh - 110px)",
           }}
         >
           <label

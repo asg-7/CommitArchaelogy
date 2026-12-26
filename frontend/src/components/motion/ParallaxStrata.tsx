@@ -75,13 +75,13 @@ export function ParallaxStrata({ bands, caption }: ParallaxStrataProps) {
           opacity: 0.35,
         }}
       >
-        {layerA.map((b, i) => (
+        {layerA.slice(0, 3).map((b, i) => (
           <div
             key={`${b.label}-${i}`}
             style={{
               height: "1px",
               width: "100%",
-              background: `linear-gradient(90deg, transparent 0%, rgba(212, 154, 58, ${0.15 + b.density * 0.5}) 35%, rgba(42, 38, 33, 0.7) 100%)`,
+              background: `radial-gradient(ellipse at 35% 50%, rgba(212, 154, 58, ${0.15 + b.density * 0.5}) 0%, rgba(212, 154, 58, 0.08) 45%, transparent 76%)`,
             }}
           />
         ))}
@@ -96,13 +96,13 @@ export function ParallaxStrata({ bands, caption }: ParallaxStrataProps) {
           opacity: 0.28,
         }}
       >
-        {layerB.map((b, i) => (
+        {layerB.slice(0, 3).map((b, i) => (
           <div
             key={`${b.label}-b-${i}`}
             style={{
               height: "1px",
               width: "100%",
-              background: `linear-gradient(90deg, rgba(42, 38, 33, 0.6) 0%, rgba(111, 184, 164, ${0.1 + b.density * 0.38}) 65%, transparent 100%)`,
+              background: `radial-gradient(ellipse at 65% 50%, rgba(111, 184, 164, ${0.1 + b.density * 0.38}) 0%, rgba(111, 184, 164, 0.08) 42%, transparent 76%)`,
             }}
           />
         ))}

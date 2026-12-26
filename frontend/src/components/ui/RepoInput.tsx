@@ -55,7 +55,7 @@ export function RepoInput({
     e.preventDefault();
     const valid = parseClientRepoUrl(value);
     if (!valid) {
-      triggerError("That isn’t a GitHub repository address. Use the form github.com/owner/repo.");
+      triggerError("Repository address required. Enter a public GitHub URL such as github.com/owner/repo.");
       return;
     }
     setError(null);
@@ -79,7 +79,7 @@ export function RepoInput({
         navigateWithTransition(router, target);
       }
     } catch {
-      triggerError("Unable to reach the indexing API. Check that the backend server is running.");
+      triggerError("Indexing is unavailable. Check the connection and try again.");
       setSubmitting(false);
     }
   };

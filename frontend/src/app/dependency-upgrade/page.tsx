@@ -54,7 +54,7 @@ export default function DependencyUpgradePage() {
   return (
     <main
       style={{
-        minHeight: "100vh",
+        minHeight: "100svh",
         background: "var(--soil-0)",
         color: "var(--bone)",
         padding: "48px 24px",

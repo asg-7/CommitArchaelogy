@@ -54,7 +54,7 @@ export default function LimitsPage() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--soil-0)", color: "var(--bone)" }}>
+    <div style={{ minHeight: "100svh", background: "var(--soil-0)", color: "var(--bone)" }}>
       <MarketingNav />
 
       <main className="ca-container" style={{ paddingBlock: "64px 96px", display: "grid", gap: "52px" }}>

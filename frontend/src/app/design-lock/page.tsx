@@ -16,7 +16,7 @@ const FIXTURE_STRATA = [
 
 export default function DesignLockPage() {
   return (
-    <main style={{ minHeight: "100vh", background: "var(--soil-0)", color: "var(--bone)" }}>
+    <main style={{ minHeight: "100svh", background: "var(--soil-0)", color: "var(--bone)" }}>
       {/* Section 1: Marketing Opening Lock */}
       <section
         data-cursor-region="true"

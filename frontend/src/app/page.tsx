@@ -30,14 +30,14 @@ export default function MarketingLanding() {
   const demoHref = `/r/${encodeURIComponent(activeDemo.owner)}/${encodeURIComponent(activeDemo.repo)}`;
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--soil-0)", color: "var(--bone)" }}>
+    <div style={{ minHeight: "100svh", background: "var(--soil-0)", color: "var(--bone)" }}>
       <MarketingNav />
 
       <section
         data-cursor-region="true"
         style={{
           position: "relative",
-          minHeight: "min(calc(100vh - 76px), 780px)",
+          minHeight: "min(calc(100svh - 76px), 780px)",
           display: "flex",
           alignItems: "center",
           borderBottom: "1px solid var(--line)",
@@ -56,7 +56,7 @@ export default function MarketingLanding() {
           style={{ position: "relative", zIndex: 1 }}
         >
           <h1 className="display-l" style={{ maxWidth: "16ch" }}>
-            See how any codebase connects.
+            See how any codebase <span className="text-highlight">connects.</span>
           </h1>
           <p
             style={{
@@ -78,7 +78,7 @@ export default function MarketingLanding() {
               alignItems: "center",
               gap: "12px",
               fontSize: "0.875rem",
-              color: "var(--silt)",
+              color: "var(--dust)",
               minHeight: "28px",
             }}
           >

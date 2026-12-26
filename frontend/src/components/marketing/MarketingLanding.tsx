@@ -29,7 +29,7 @@ export function MarketingLanding() {
   );
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--soil-0)", color: "var(--bone)" }}>
+    <div style={{ minHeight: "100svh", background: "var(--soil-0)", color: "var(--bone)" }}>
       <MarketingNav />
 
       {/* M1: Opening — Headline, sentence, and action visible at 1280x800 */}
@@ -37,7 +37,7 @@ export function MarketingLanding() {
         data-cursor-region="true"
         style={{
           position: "relative",
-          minHeight: "min(calc(100vh - 76px), 740px)",
+          minHeight: "min(calc(100svh - 76px), 740px)",
           display: "flex",
           alignItems: "center",
           borderBottom: "1px solid var(--line)",

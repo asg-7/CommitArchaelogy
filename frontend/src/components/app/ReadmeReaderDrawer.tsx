@@ -265,9 +265,8 @@ function SafeMarkdownBlock({ block }: { block: MarkdownBlock }) {
       return (
         <blockquote
           style={{
-            margin: 0,
+            margin: "0 0 0 1.5em",
             padding: "var(--space-2) var(--space-4)",
-            borderLeft: "2px solid var(--verdigris-border)",
             background: "var(--soil-1)",
             color: "var(--text-secondary)",
             fontSize: "var(--text-app-body)",

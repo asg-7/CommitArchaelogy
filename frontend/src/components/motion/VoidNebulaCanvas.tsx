@@ -16,7 +16,7 @@ interface Particle {
   alpha: number;
 }
 
-const PARTICLE_COUNT = 900;
+const PARTICLE_COUNT = 720;
 const CYCLE_SECONDS = 36;
 
 function fract(v: number): number {
@@ -97,7 +97,7 @@ export function VoidNebulaCanvas() {
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       width = Math.max(1, rect.width);
       height = Math.max(1, rect.height);
       canvas.width = Math.round(width * dpr);
@@ -146,6 +146,10 @@ export function VoidNebulaCanvas() {
     let rafId = 0;
     let isInView = true;
     const startTime = performance.now();
+    let lastFrameTime = startTime;
+    let particleBudget = PARTICLE_COUNT;
+    let slowFrames = 0;
+    let fastFrames = 0;
 
     const stopLoop = () => {
       if (rafId !== 0) {
@@ -161,9 +165,24 @@ export function VoidNebulaCanvas() {
       }
 
       const elapsed = reducedMotion ? 2.4 : (now - startTime) * 0.001;
-      normX += (targetNormX - normX) * 0.05;
-      normY += (targetNormY - normY) * 0.05;
-      gravityStrength += ((pointerActive ? 1 : 0) - gravityStrength) * 0.08;
+      const dt = Math.min(0.05, Math.max(0, (now - lastFrameTime) * 0.001));
+      lastFrameTime = now;
+      // Reduce drawing work when the device cannot sustain 24 frames per second.
+      if (!reducedMotion) {
+        slowFrames = dt > 1 / 24 ? slowFrames + 1 : 0;
+        fastFrames = dt < 1 / 40 ? fastFrames + 1 : 0;
+        if (slowFrames >= 8) {
+          particleBudget = Math.max(120, Math.floor(particleBudget * 0.8));
+          slowFrames = 0;
+        } else if (fastFrames >= 90) {
+          particleBudget = Math.min(PARTICLE_COUNT, particleBudget + 30);
+          fastFrames = 0;
+        }
+      }
+      const follow = reducedMotion ? 1 : 1 - Math.exp(-5.65 * dt);
+      normX += (targetNormX - normX) * (1 - Math.exp(-3.08 * dt));
+      normY += (targetNormY - normY) * (1 - Math.exp(-3.08 * dt));
+      gravityStrength += ((pointerActive ? 1 : 0) - gravityStrength) * (1 - Math.exp(-5 * dt));
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
@@ -227,7 +246,7 @@ export function VoidNebulaCanvas() {
         ctx.restore();
       }
 
-      for (let i = 0; i < PARTICLE_COUNT; i++) {
+      for (let i = 0; i < Math.min(particleBudget, width < 700 ? 360 : PARTICLE_COUNT); i++) {
         const p = particles[i];
 
         // 1. Hollow spherical nebula with layered petal-like folds & curl swirl
@@ -288,9 +307,9 @@ export function VoidNebulaCanvas() {
         const ty = ny * nW + ay * aW + oy * oW + sy * sW + hy * hW;
         const tz = nz * nW + az * aW + oz * oW + sz * sW + hz * hW;
 
-        p.x += (tx - p.x) * 0.09;
-        p.y += (ty - p.y) * 0.09;
-        p.z += (tz - p.z) * 0.09;
+        p.x += (tx - p.x) * follow;
+        p.y += (ty - p.y) * follow;
+        p.z += (tz - p.z) * follow;
 
         const rx = p.x * cosY - p.z * sinY;
         const rz1 = p.x * sinY + p.z * cosY;
@@ -406,7 +425,7 @@ export function VoidNebulaCanvas() {
           position: "absolute",
           inset: 0,
           background:
-            "linear-gradient(90deg, var(--soil-0) 0%, color-mix(in srgb, var(--soil-0) 72%, transparent) 42%, color-mix(in srgb, var(--soil-0) 12%, transparent) 78%, transparent 100%)",
+            "radial-gradient(ellipse at 0% 50%, var(--soil-0) 0%, var(--soil-0) 30%, color-mix(in srgb, var(--soil-0) 78%, transparent) 48%, color-mix(in srgb, var(--soil-0) 22%, transparent) 67%, transparent 82%)",
         }}
       />
     </div>

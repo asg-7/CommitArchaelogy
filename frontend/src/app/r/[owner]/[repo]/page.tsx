@@ -109,7 +109,7 @@ export default function RepositoryGraphHomePage({
   if (!detail) {
     return (
       <RepoShell owner={owner} repo={repo}>
-        <div style={{ position: "relative", minHeight: "calc(100vh - 53px)" }}>
+        <div style={{ position: "relative", minHeight: "calc(100svh - 53px)" }}>
           <OrbLoader owner={owner} repo={repo} status="queued" />
         </div>
       </RepoShell>
@@ -151,7 +151,7 @@ export default function RepositoryGraphHomePage({
         commitSha={snap.commit_sha}
         status={snap.status}
       >
-        <div style={{ position: "relative", minHeight: "calc(100vh - 53px)" }}>
+        <div style={{ position: "relative", minHeight: "calc(100svh - 53px)" }}>
           <OrbLoader
             owner={owner}
             repo={repo}
@@ -201,7 +201,7 @@ export default function RepositoryGraphHomePage({
       commitSha={snap.commit_sha}
       status={snap.status}
     >
-      <div style={{ position: "relative", minHeight: "calc(100vh - 53px)" }}>
+      <div style={{ position: "relative", minHeight: "calc(100svh - 53px)" }}>
         <ArchitectureGraph
           owner={owner}
           repo={repo}
