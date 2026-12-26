@@ -1,0 +1,77 @@
+.pill {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 13px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 999px;
+  background: var(--soil-2);
+  color: var(--dust);
+  font-size: .82rem;
+  text-decoration: none;
+  transition: color 180ms ease, border-color 180ms ease, box-shadow 220ms ease;
+}
+.pill::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -3px;
+  border-radius: inherit;
+  background: radial-gradient(circle at var(--pointer-x, 50%) var(--pointer-y, 50%),
+    var(--accent-graph-soft), transparent 75%);
+  opacity: 0;
+  transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0);
+  transition: opacity 180ms ease, transform 240ms cubic-bezier(.2,.8,.2,1);
+  pointer-events: none;
+}
+.pillContent {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0);
+  transition: transform 240ms cubic-bezier(.2,.8,.2,1);
+}
+.pill:hover, .pill:focus-visible {
+  color: var(--bone);
+  border-color: var(--accent-graph-border);
+  box-shadow: 0 0 18px var(--accent-graph-soft);
+}
+.pill:hover::before, .pill:focus-visible::before { opacity: 1; }
+.pill:focus-visible { outline: 2px solid var(--accent-graph); outline-offset: 3px; }
+.indicator { display: inline-flex; color: var(--accent-graph); }
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent-graph-border);
+  border-top-color: var(--accent-graph);
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.page { animation: enter 260ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes enter {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.loading {
+  min-height: 45vh;
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  max-width: 680px;
+  margin: auto;
+  padding: 32px 24px;
+  color: var(--dust);
+}
+.skeleton {
+  height: 16px;
+  border-radius: 8px;
+  background: var(--soil-2);
+  animation: breathe 1.3s ease-in-out infinite alternate;
+}
+@keyframes breathe { to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+  .pill, .pill::before, .pillContent { transition: none; transform: none; }
+  .page, .spinner, .skeleton { animation: none; }
+}

@@ -24,6 +24,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { InvestigationLink } from "@/components/app/InvestigationLink";
 import { ModeSelector } from "@/components/app/ModeSelector";
 import { ContextInspector, type InspectorTab } from "@/components/app/ContextInspector";
 import type { InvestigationHighlight } from "@/components/app/ChangeInvestigationPanel";
@@ -1539,48 +1540,11 @@ export function ArchitectureGraph({
             <div style={{ display: "grid", gap: "8px" }}>
               <div style={{ fontSize: "0.78rem", color: "var(--dust)" }}>Quick investigations</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                <Link
-                  href={`${basePath}/ask?q=${encodeURIComponent(`How does ${selectedComp?.file_name || repo} work?`)}`}
-                  style={{
-                    padding: "8px 12px",
-                    borderRadius: "8px",
-                    background: "rgba(255, 255, 255, 0.04)",
-                    border: "1px solid rgba(255, 255, 255, 0.08)",
-                    color: "#D4D3E0",
-                    fontSize: "0.8rem",
-                    textDecoration: "none",
-                  }}
-                >
-                  How does {selectedComp?.file_name || repo} work?
-                </Link>
-                <Link
-                  href={`${basePath}/impact`}
-                  style={{
-                    padding: "8px 12px",
-                    borderRadius: "8px",
-                    background: "rgba(255, 255, 255, 0.04)",
-                    border: "1px solid rgba(255, 255, 255, 0.08)",
-                    color: "#D4D3E0",
-                    fontSize: "0.8rem",
-                    textDecoration: "none",
-                  }}
-                >
-                  Trace dependency impact
-                </Link>
-                <Link
-                  href={`${basePath}/signals`}
-                  style={{
-                    padding: "8px 12px",
-                    borderRadius: "8px",
-                    background: "rgba(255, 255, 255, 0.04)",
-                    border: "1px solid rgba(255, 255, 255, 0.08)",
-                    color: "#D4D3E0",
-                    fontSize: "0.8rem",
-                    textDecoration: "none",
-                  }}
-                >
-                  View codebase signals
-                </Link>
+                  <InvestigationLink href={`${basePath}/ask?q=${encodeURIComponent(`How does ${selectedComp?.file_name || repo} work?`)}`}>
+                    How does {selectedComp?.file_name || repo} work?
+                  </InvestigationLink>
+                  <InvestigationLink href={`${basePath}/impact`}>Trace dependency impact</InvestigationLink>
+                  <InvestigationLink href={`${basePath}/signals`}>View codebase signals</InvestigationLink>
               </div>
             </div>
           </div>

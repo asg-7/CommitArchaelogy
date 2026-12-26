@@ -37,7 +37,7 @@ function AskPageInner({ owner, repo }: { owner: string; repo: string }) {
   const selectedQid = searchParams.get("q_id");
 
   const [repoDetail, setRepoDetail] = useState<RepositoryDetailResponse | null>(null);
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(() => searchParams.get("q") || "");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentAnswer, setCurrentAnswer] = useState<{ q: string; payload: QuestionPayload } | null>(
